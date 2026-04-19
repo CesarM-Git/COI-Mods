@@ -1,0 +1,7696 @@
+{
+  "_about": {
+    "title": "Captain of Industry — Modding API Essentials",
+    "description": "Curated API reference for modding Captain of Industry. Covers the game's core architecture: entities, prototypes, factories, logistics, products, terrain, and all major subsystems. Extracted from ILSpy-decompiled game DLLs. For the full 4,600+ type reference, see COI-API-Reference.json.",
+    "architecture_overview": {
+      "entity_system": "The game uses an entity-component pattern. Every game object (machine, storage, vehicle, building) is an Entity identified by EntityId. Entities implement capability interfaces (IEntityWithBoost, IEntityWithPorts, etc.) that expose their controllable behavior. All entities derive from IEntity.",
+      "prototype_system": "Every entity type has a Prototype (Proto subclass) that defines its static configuration — costs, recipes, power requirements, layout, etc. Prototypes are registered in ProtosDb and referenced by Proto.ID. Entity instances point to their prototype via entity.Prototype.",
+      "simulation_loop": "The game runs a fixed-timestep simulation. Entities implementing IEntityWithSimUpdate get their SimUpdate() called each tick. Game state changes go through Commands (InputCommand subclasses) for undo/redo support.",
+      "product_flow": "Products flow through the factory via IoPort connections and ProductBuffers. Machines consume inputs and produce outputs per their assigned RecipeProto. Storages hold ProductBuffers. Logistics (trucks, conveyors) move products between ports."
+    },
+    "dll_structure": {
+      "Mafi.Core": "Core game logic — entities, factories, products, recipes, terrain, research, economy",
+      "Mafi.Base": "Game content — specific buildings, machines, recipes, assets, research tree",
+      "Mafi.Unity": "Unity rendering, UI controllers, input handling, visual effects",
+      "Mafi.UnityCore": "Bridge between core simulation and Unity rendering",
+      "Mafi (base)": "Fundamental value types — Fix32, Quantity, Duration, Tile2i, etc."
+    }
+  },
+  "entity_system": {
+    "_about": "Every game object is an Entity identified by EntityId and managed by EntitiesManager. The interfaces an entity implements determine what it can do.",
+    "Mafi.Core.Entities.IEntity": {
+      "kind": "interface",
+      "bases": [
+        "IObjectWithTitle",
+        "IIsSafeAsHashKey"
+      ],
+      "methods": [
+        {
+          "name": "UpdateIsEnabled"
+        },
+        {
+          "name": "UpdateIsBroken"
+        },
+        {
+          "name": "UpdateProperties"
+        },
+        {
+          "name": "SetPaused",
+          "params": [
+            "bool isPaused"
+          ]
+        },
+        {
+          "name": "AddObserver",
+          "params": [
+            "IEntityObserver observer"
+          ]
+        },
+        {
+          "name": "RemoveObserver",
+          "params": [
+            "IEntityObserver observer"
+          ]
+        }
+      ],
+      "properties": [
+        {
+          "name": "Id",
+          "type": "EntityId",
+          "access": "get"
+        },
+        {
+          "name": "Prototype",
+          "type": "EntityProto",
+          "access": "get"
+        },
+        {
+          "name": "Context",
+          "type": "EntityContext",
+          "access": "get"
+        },
+        {
+          "name": "IsEnabled",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsPaused",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "CanBePaused",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsDestroyed",
+          "type": "bool",
+          "access": "get"
+        }
+      ]
+    },
+    "Mafi.Core.Entities.IObjectWithTitle": {
+      "kind": "interface",
+      "properties": [
+        {
+          "name": "DefaultTitle",
+          "type": "LocStrFormatted",
+          "access": "get"
+        }
+      ]
+    },
+    "Mafi.Core.Entities.Static.IStaticEntity": {
+      "kind": "interface",
+      "bases": [
+        "IEntityWithPosition",
+        "IAreaSelectableEntity",
+        "IRenderedEntity",
+        "IEntity",
+        "IObjectWithTitle",
+        "IIsSafeAsHashKey"
+      ],
+      "methods": [
+        {
+          "name": "GetConstructionCost",
+          "returns": "AssetValue"
+        },
+        {
+          "name": "GetCustomPfTargetTiles",
+          "returns": "bool",
+          "params": [
+            "int retryNumber",
+            "Lyst<Tile2i> outTiles"
+          ]
+        },
+        {
+          "name": "GetConstructionBuffers",
+          "returns": "ImmutableArray<IProductBufferReadOnly>"
+        },
+        {
+          "name": "CanStartDeconstruction",
+          "returns": "EntityValidationResult"
+        },
+        {
+          "name": "CanMoveFromPendingDeconstruction",
+          "returns": "bool"
+        },
+        {
+          "name": "StartDeconstructionIfCan"
+        },
+        {
+          "name": "AbortDeconstruction"
+        },
+        {
+          "name": "SetConstructionState",
+          "params": [
+            "ConstructionState state"
+          ]
+        },
+        {
+          "name": "GetConstructionCubesSpec",
+          "returns": "ImmutableArray<ConstrCubeSpec>",
+          "params": [
+            "int totalCubesVolume"
+          ]
+        },
+        {
+          "name": "NotifyUnevenTerrain",
+          "params": [
+            "Mafi.Collections.IReadOnlySet<int> groundVerticesViolatingConstraints",
+            "int newIndex",
+            "bool wasAdded",
+            "bool canCollapse"
+          ]
+        },
+        {
+          "name": "TryCollapseOnUnevenTerrain",
+          "returns": "bool",
+          "params": [
+            "Mafi.Collections.IReadOnlySet<int> groundVerticesViolatingConstraints",
+            "EntityCollapseHelper collapseHelper"
+          ]
+        }
+      ],
+      "properties": [
+        {
+          "name": "Prototype",
+          "type": "new StaticEntityProto",
+          "access": "get"
+        },
+        {
+          "name": "CenterTile",
+          "type": "Tile3i",
+          "access": "get"
+        },
+        {
+          "name": "OccupiedTiles",
+          "type": "ImmutableArray<OccupiedTileRelative>",
+          "access": "get"
+        },
+        {
+          "name": "OccupiedVertices",
+          "type": "ImmutableArray<OccupiedVertexRelative>",
+          "access": "get"
+        },
+        {
+          "name": "OccupiedVerticesCombinedConstraint",
+          "type": "LayoutTileConstraint",
+          "access": "get"
+        },
+        {
+          "name": "VehicleSurfaceHeights",
+          "type": "ImmutableArray<KeyValuePair<Tile2i, HeightTilesF>>",
+          "access": "get"
+        },
+        {
+          "name": "ConstructionState",
+          "type": "ConstructionState",
+          "access": "get"
+        },
+        {
+          "name": "ConstructionProgress",
+          "type": "Option<IEntityConstructionProgress>",
+          "access": "get"
+        },
+        {
+          "name": "IsConstructed",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "PfTargetTiles",
+          "type": "StaticEntityPfTargetTiles",
+          "access": "get"
+        },
+        {
+          "name": "AlwaysUseCustomPfTargetTiles",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "AreConstructionCubesDisabled",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "DoNotAdjustTerrainDuringConstruction",
+          "type": "bool",
+          "access": "get"
+        }
+      ]
+    },
+    "Mafi.Core.Entities.Static.ILayoutEntity": {
+      "kind": "interface",
+      "bases": [
+        "IStaticEntity",
+        "IEntityWithPosition",
+        "IAreaSelectableEntity",
+        "IRenderedEntity",
+        "IEntity",
+        "IObjectWithTitle",
+        "IIsSafeAsHashKey"
+      ],
+      "methods": [
+        {
+          "name": "GetCenter",
+          "returns": "Tile3f"
+        }
+      ],
+      "properties": [
+        {
+          "name": "Prototype",
+          "type": "new LayoutEntityProto",
+          "access": "get"
+        },
+        {
+          "name": "Transform",
+          "type": "TileTransform",
+          "access": "get"
+        }
+      ]
+    },
+    "Mafi.Core.Entities.IEntityWithPosition": {
+      "kind": "interface",
+      "properties": [
+        {
+          "name": "Position2f",
+          "type": "Tile2f",
+          "access": "get"
+        },
+        {
+          "name": "Position3f",
+          "type": "Tile3f",
+          "access": "get"
+        }
+      ]
+    },
+    "Mafi.Core.Entities.IEntityWithSimUpdate": {
+      "kind": "interface",
+      "bases": [
+        "IEntity",
+        "IObjectWithTitle",
+        "IIsSafeAsHashKey"
+      ],
+      "methods": [
+        {
+          "name": "SimUpdate"
+        }
+      ]
+    },
+    "Mafi.Core.EntityId": {
+      "kind": "struct",
+      "bases": [
+        "IEquatable<EntityId>",
+        "IComparable<EntityId>"
+      ],
+      "readonly": true,
+      "methods": [
+        {
+          "name": "Some",
+          "returns": "EntityIdOption"
+        }
+      ],
+      "properties": [
+        {
+          "name": "IsValid",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsNotValid",
+          "type": "bool",
+          "access": "get"
+        }
+      ]
+    }
+  },
+  "entity_capabilities": {
+    "_about": "Capability interfaces define what operations an entity supports. A Machine implements ~27 of these. Check an entity's 'bases' list to see its capabilities.",
+    "Mafi.Core.Factory.Machines.IEntityWithBoost": {
+      "kind": "interface",
+      "bases": [
+        "IEntity",
+        "IObjectWithTitle",
+        "IIsSafeAsHashKey"
+      ],
+      "methods": [
+        {
+          "name": "SetBoosted",
+          "params": [
+            "bool isBoosted"
+          ]
+        }
+      ],
+      "properties": [
+        {
+          "name": "IsBoostRequested",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "BoostCost",
+          "type": "Upoints?",
+          "access": "get"
+        }
+      ]
+    },
+    "Mafi.Core.Ports.IEntityWithPorts": {
+      "kind": "interface",
+      "bases": [
+        "IStaticEntity",
+        "IEntityWithPosition",
+        "IAreaSelectableEntity",
+        "IRenderedEntity",
+        "IEntity",
+        "IObjectWithTitle",
+        "IIsSafeAsHashKey"
+      ],
+      "methods": [
+        {
+          "name": "OnPortConnectionChanged",
+          "params": [
+            "IoPort ourPort",
+            "IoPort otherPort"
+          ]
+        },
+        {
+          "name": "ReceiveAsMuchAsFromPort",
+          "returns": "Quantity",
+          "params": [
+            "ProductQuantity pq",
+            "IoPortToken sourcePort"
+          ]
+        }
+      ],
+      "properties": [
+        {
+          "name": "Ports",
+          "type": "ImmutableArray<IoPort>",
+          "access": "get"
+        }
+      ]
+    },
+    "Mafi.Core.Factory.IEntityWithAssignedRecipes": {
+      "kind": "interface",
+      "properties": [
+        {
+          "name": "RecipesAssigned",
+          "type": "IIndexable<RecipeProto>",
+          "access": "get"
+        }
+      ]
+    },
+    "Mafi.Core.Factory.IEntityWithProductivityCounter": {
+      "kind": "interface",
+      "bases": [
+        "IEntity",
+        "IObjectWithTitle",
+        "IIsSafeAsHashKey"
+      ]
+    },
+    "Mafi.Core.Maintenance.IMaintainedEntity": {
+      "kind": "interface",
+      "bases": [
+        "IEntityWithGeneralPriority",
+        "IEntity",
+        "IObjectWithTitle",
+        "IIsSafeAsHashKey"
+      ],
+      "properties": [
+        {
+          "name": "MaintenanceCosts",
+          "type": "MaintenanceCosts",
+          "access": "get"
+        },
+        {
+          "name": "Maintenance",
+          "type": "IEntityMaintenanceProvider",
+          "access": "get"
+        },
+        {
+          "name": "IsIdleForMaintenance",
+          "type": "bool",
+          "access": "get"
+        }
+      ]
+    },
+    "Mafi.Core.Factory.ElectricPower.IElectricityConsumingEntity": {
+      "kind": "interface",
+      "bases": [
+        "IEntityWithGeneralPriority",
+        "IEntity",
+        "IObjectWithTitle",
+        "IIsSafeAsHashKey"
+      ],
+      "properties": [
+        {
+          "name": "PowerRequired",
+          "type": "Electricity",
+          "access": "get"
+        },
+        {
+          "name": "ElectricityConsumer",
+          "type": "Option<IElectricityConsumerReadonly>",
+          "access": "get"
+        }
+      ]
+    },
+    "Mafi.Core.Factory.ComputingPower.IComputingConsumingEntity": {
+      "kind": "interface",
+      "bases": [
+        "IEntityWithGeneralPriority",
+        "IEntity",
+        "IObjectWithTitle",
+        "IIsSafeAsHashKey"
+      ],
+      "properties": [
+        {
+          "name": "ComputingRequired",
+          "type": "Computing",
+          "access": "get"
+        },
+        {
+          "name": "ComputingConsumer",
+          "type": "Option<IComputingConsumerReadonly>",
+          "access": "get"
+        }
+      ]
+    },
+    "Mafi.Core.Population.IEntityWithWorkers": {
+      "kind": "interface",
+      "bases": [
+        "IEntityWithGeneralPriority",
+        "IEntity",
+        "IObjectWithTitle",
+        "IIsSafeAsHashKey"
+      ],
+      "properties": [
+        {
+          "name": "WorkersNeeded",
+          "type": "int",
+          "access": "get"
+        },
+        {
+          "name": "HasWorkersCached",
+          "type": "bool",
+          "access": "get/set"
+        }
+      ]
+    },
+    "Mafi.Core.Entities.Dynamic.IEntityWithFuelTank": {
+      "kind": "interface",
+      "methods": [
+        {
+          "name": "GetCurrentFuelUsagePer60",
+          "returns": "PartialQuantity"
+        },
+        {
+          "name": "GetMaxFuelUsagePer60",
+          "returns": "PartialQuantity"
+        }
+      ],
+      "properties": [
+        {
+          "name": "FuelTank",
+          "type": "Option<IFuelTankReadonly>",
+          "access": "get"
+        }
+      ]
+    },
+    "Mafi.Core.Entities.Priorities.IEntityWithGeneralPriority": {
+      "kind": "interface",
+      "bases": [
+        "IEntity",
+        "IObjectWithTitle",
+        "IIsSafeAsHashKey"
+      ],
+      "properties": [
+        {
+          "name": "GeneralPriority",
+          "type": "int",
+          "access": "get"
+        },
+        {
+          "name": "IsGeneralPriorityVisible",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsCargoAffectedByGeneralPriority",
+          "type": "bool",
+          "access": "get"
+        }
+      ]
+    },
+    "Mafi.Core.Entities.Priorities.IEntityWithCustomPriority": {
+      "kind": "interface",
+      "bases": [
+        "IEntity",
+        "IObjectWithTitle",
+        "IIsSafeAsHashKey"
+      ],
+      "methods": [
+        {
+          "name": "GetCustomPriority",
+          "returns": "int",
+          "params": [
+            "string id"
+          ]
+        },
+        {
+          "name": "IsCustomPriorityVisible",
+          "returns": "bool",
+          "params": [
+            "string id"
+          ]
+        },
+        {
+          "name": "SetCustomPriority",
+          "params": [
+            "string id",
+            "int priority"
+          ]
+        }
+      ]
+    },
+    "Mafi.Core.Entities.IEntityWithLogisticsControl": {
+      "kind": "interface",
+      "bases": [
+        "IEntity",
+        "IObjectWithTitle",
+        "IIsSafeAsHashKey"
+      ],
+      "methods": [
+        {
+          "name": "SetLogisticsInputMode",
+          "params": [
+            "EntityLogisticsMode mode"
+          ]
+        },
+        {
+          "name": "SetLogisticsOutputMode",
+          "params": [
+            "EntityLogisticsMode mode"
+          ]
+        }
+      ],
+      "properties": [
+        {
+          "name": "LogisticsInputMode",
+          "type": "EntityLogisticsMode",
+          "access": "get"
+        },
+        {
+          "name": "LogisticsOutputMode",
+          "type": "EntityLogisticsMode",
+          "access": "get"
+        }
+      ]
+    },
+    "Mafi.Core.Buildings.Storages.IEntityWithAlertAbove": {
+      "kind": "interface",
+      "bases": [
+        "IEntityWithStorageAlert",
+        "IEntity",
+        "IObjectWithTitle",
+        "IIsSafeAsHashKey"
+      ],
+      "methods": [
+        {
+          "name": "SetAlertAbove",
+          "params": [
+            "Percent above"
+          ]
+        },
+        {
+          "name": "SetAlertAboveEnabled",
+          "params": [
+            "bool isEnabled"
+          ]
+        }
+      ],
+      "properties": [
+        {
+          "name": "AlertWhenAboveEnabled",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "AlertWhenAbove",
+          "type": "Percent",
+          "access": "get"
+        }
+      ]
+    },
+    "Mafi.Core.Buildings.Storages.IEntityWithAlertBelow": {
+      "kind": "interface",
+      "bases": [
+        "IEntityWithStorageAlert",
+        "IEntity",
+        "IObjectWithTitle",
+        "IIsSafeAsHashKey"
+      ],
+      "methods": [
+        {
+          "name": "SetAlertBelow",
+          "params": [
+            "Percent below"
+          ]
+        },
+        {
+          "name": "SetAlertBelowEnabled",
+          "params": [
+            "bool isEnabled"
+          ]
+        }
+      ],
+      "properties": [
+        {
+          "name": "AlertWhenBelowEnabled",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "AlertWhenBelow",
+          "type": "Percent",
+          "access": "get"
+        }
+      ]
+    },
+    "Mafi.Core.Buildings.Storages.IEntityWithStorageAlert": {
+      "kind": "interface",
+      "bases": [
+        "IEntity",
+        "IObjectWithTitle",
+        "IIsSafeAsHashKey"
+      ],
+      "properties": [
+        {
+          "name": "AreAlertsAvailable",
+          "type": "bool",
+          "access": "get"
+        }
+      ]
+    },
+    "Mafi.Core.Entities.IEntityWithStoredProductForUi": {
+      "kind": "interface",
+      "bases": [
+        "IEntity",
+        "IObjectWithTitle",
+        "IIsSafeAsHashKey"
+      ],
+      "properties": [
+        {
+          "name": "StoredProduct",
+          "type": "Option<ProductProto>",
+          "access": "get"
+        },
+        {
+          "name": "CurrentQuantity",
+          "type": "Quantity",
+          "access": "get"
+        },
+        {
+          "name": "Capacity",
+          "type": "Quantity",
+          "access": "get"
+        }
+      ]
+    },
+    "Mafi.Core.Entities.IEntityWithOutputToTerrain": {
+      "kind": "interface",
+      "bases": [
+        "ILayoutEntity",
+        "IStaticEntity",
+        "IEntityWithPosition",
+        "IAreaSelectableEntity",
+        "IRenderedEntity",
+        "IEntity",
+        "IObjectWithTitle",
+        "IIsSafeAsHashKey"
+      ],
+      "methods": [
+        {
+          "name": "SetDumpHeightOffset",
+          "params": [
+            "ThicknessTilesI offset"
+          ]
+        }
+      ],
+      "properties": [
+        {
+          "name": "IsDumpingActive",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "LastDumpedMaterial",
+          "type": "Option<TerrainMaterialProto>",
+          "access": "get"
+        },
+        {
+          "name": "DumpHeightOffset",
+          "type": "ThicknessTilesI",
+          "access": "get"
+        }
+      ]
+    },
+    "Mafi.Core.Entities.IEntityWithEmission": {
+      "kind": "interface",
+      "bases": [
+        "IEntity",
+        "IObjectWithTitle",
+        "IIsSafeAsHashKey"
+      ],
+      "properties": [
+        {
+          "name": "EmissionIntensity",
+          "type": "float?",
+          "access": "get"
+        }
+      ]
+    },
+    "Mafi.Core.Entities.IEntityWithCloneableConfig": {
+      "kind": "interface",
+      "methods": [
+        {
+          "name": "AddToConfig",
+          "params": [
+            "EntityConfigData data"
+          ]
+        },
+        {
+          "name": "ApplyConfig",
+          "params": [
+            "EntityConfigData data"
+          ]
+        }
+      ]
+    },
+    "Mafi.Core.Trains.IEntityWithTrainTrack": {
+      "kind": "interface",
+      "bases": [
+        "ILayoutEntity",
+        "IStaticEntity",
+        "IEntityWithPosition",
+        "IAreaSelectableEntity",
+        "IRenderedEntity",
+        "IEntity",
+        "IObjectWithTitle",
+        "IIsSafeAsHashKey",
+        "IUpgradableEntityWithCustomUi",
+        "IUpgradableEntity",
+        "IEntityWithReplaceVerification",
+        "ITrainTracksGraphPiece",
+        "ITrainTrackManagedEntity"
+      ],
+      "methods": [
+        {
+          "name": "AddOverlappingTrackRemovedByPlacement",
+          "params": [
+            "TrainTrack track"
+          ]
+        },
+        {
+          "name": "TryToRebuildPillars",
+          "params": [
+            "TrainTrack track"
+          ]
+        }
+      ],
+      "properties": [
+        {
+          "name": "CanChangeRailTrackDirection",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "CanChangeCriticality",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "CanAddToSuperBlock",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "CanRemoveFromSuperBlock",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsDefaultCritical",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "Waypoints",
+          "type": "ImmutableArray<TrainTrackWaypoint>",
+          "access": "get"
+        },
+        {
+          "name": "OccupiedTiles",
+          "type": "new ImmutableArray<OccupiedTileRelative>",
+          "access": "get"
+        }
+      ]
+    }
+  },
+  "concrete_entities": {
+    "_about": "The main entity classes. Each implements many capability interfaces — check 'bases' to see all supported operations. Methods trimmed; see full reference for complete lists.",
+    "Mafi.Core.Factory.Machines.Machine": {
+      "kind": "class",
+      "bases": [
+        "LayoutEntity",
+        "IMaintainedEntity",
+        "IEntityWithGeneralPriority",
+        "IEntity",
+        "IObjectWithTitle",
+        "IIsSafeAsHashKey",
+        "IAnimatedEntity",
+        "IUnityConsumingEntity",
+        "IEntityWithLogisticsControl",
+        "IElectricityConsumingEntity",
+        "IComputingConsumingEntity",
+        "IEntityWithSimUpdate",
+        "IEntityWithPorts",
+        "IStaticEntity",
+        "IEntityWithPosition",
+        "IAreaSelectableEntity",
+        "IRenderedEntity",
+        "IEntityWithBoost",
+        "IEntityWithSound",
+        "IEntityWithCloneableConfig",
+        "IEntityWithEmission",
+        "IUpgradableEntity",
+        "IEntityWithReplaceVerification",
+        "IRecipeExecutorForUi",
+        "IEntityWithWorkers",
+        "IEntityWithAssignedRecipes",
+        "IEntityWithProductivityCounter"
+      ],
+      "methods": [
+        {
+          "name": "OnPropertiesChanged"
+        },
+        {
+          "name": "GetAllMissingInputs",
+          "params": [
+            "Set<ProductProto> result"
+          ]
+        },
+        {
+          "name": "OnPortsLoadOrChange"
+        },
+        {
+          "name": "OnPortConnectionChanged",
+          "params": [
+            "IoPort ourPort"
+          ]
+        },
+        {
+          "name": "SimUpdateInternal",
+          "virtual": true
+        },
+        {
+          "name": "SetBoosted",
+          "params": [
+            "bool isBoosted"
+          ]
+        },
+        {
+          "name": "TryGetNewWork",
+          "returns": "State",
+          "params": [
+            "Percent machineUtilization"
+          ],
+          "virtual": true
+        },
+        {
+          "name": "AssignRecipes",
+          "params": [
+            "IEnumerable<RecipeProto> recipes"
+          ]
+        },
+        {
+          "name": "AssignRecipe",
+          "params": [
+            "RecipeProto recipe"
+          ]
+        },
+        {
+          "name": "RemoveAssignedRecipe",
+          "params": [
+            "RecipeProto recipe"
+          ]
+        },
+        {
+          "name": "ClearAssignedRecipes"
+        },
+        {
+          "name": "SetLogisticsInputMode",
+          "params": [
+            "EntityLogisticsMode mode"
+          ]
+        },
+        {
+          "name": "SetLogisticsOutputMode",
+          "params": [
+            "EntityLogisticsMode mode"
+          ]
+        },
+        {
+          "name": "OnUpgradeDone",
+          "params": [
+            "IEntityProto oldProto",
+            "IProtoWithUpgrade newProto"
+          ]
+        },
+        {
+          "name": "OnDestroy"
+        },
+        {
+          "_note": "... and 16 more methods (see full reference)"
+        }
+      ],
+      "properties": [
+        {
+          "name": "UpgradableProto",
+          "type": "IProtoWithUpgrade",
+          "access": "get"
+        },
+        {
+          "name": "CanBePaused",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "MaxMonthlyUnityConsumed",
+          "type": "Upoints",
+          "access": "get"
+        },
+        {
+          "name": "UpointsCategoryId",
+          "type": "Proto.ID",
+          "access": "get"
+        },
+        {
+          "name": "IsCargoAffectedByGeneralPriority",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "CurrentState",
+          "type": "State",
+          "access": "get/set"
+        },
+        {
+          "name": "LogisticsInputMode",
+          "type": "EntityLogisticsMode",
+          "access": "get/set"
+        },
+        {
+          "name": "LogisticsOutputMode",
+          "type": "EntityLogisticsMode",
+          "access": "get/set"
+        },
+        {
+          "name": "ElectricityConsumer",
+          "type": "Option<IElectricityConsumerReadonly>",
+          "access": "get"
+        },
+        {
+          "name": "ComputingConsumer",
+          "type": "Option<IComputingConsumerReadonly>",
+          "access": "get"
+        },
+        {
+          "name": "Maintenance",
+          "type": "IEntityMaintenanceProvider",
+          "access": "get/set"
+        },
+        {
+          "name": "AnimationParams",
+          "type": "ImmutableArray<AnimationParams>",
+          "access": "get"
+        },
+        {
+          "name": "AnimationStatesProvider",
+          "type": "AnimationStatesProvider",
+          "access": "get/set"
+        },
+        {
+          "name": "IsBoostRequested",
+          "type": "bool",
+          "access": "get/set"
+        },
+        {
+          "name": "IsBoosted",
+          "type": "bool",
+          "access": "get/set"
+        },
+        {
+          "name": "BoostCost",
+          "type": "Upoints?",
+          "access": "get"
+        },
+        {
+          "name": "UnityConsumer",
+          "type": "Option<UnityConsumer>",
+          "access": "get/set"
+        },
+        {
+          "name": "LastRecipeInProgress",
+          "type": "Option<RecipeProto>",
+          "access": "get/set"
+        },
+        {
+          "name": "WorkedThisTick",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "RecipesAssigned",
+          "type": "IIndexable<RecipeProto>",
+          "access": "get"
+        },
+        {
+          "name": "SpeedFactor",
+          "type": "Percent",
+          "access": "get/set"
+        },
+        {
+          "name": "DurationMultiplier",
+          "type": "Percent",
+          "access": "get"
+        },
+        {
+          "name": "VirtualOutputMultiplier",
+          "type": "Percent",
+          "access": "get/set"
+        },
+        {
+          "name": "UsesVirtualLimitedBuffers",
+          "type": "bool",
+          "access": "get"
+        }
+      ]
+    },
+    "Mafi.Core.Buildings.Storages.StorageBase": {
+      "kind": "class",
+      "bases": [
+        "LayoutEntity",
+        "IStaticEntityWithQueue",
+        "IEntityWithSimpleLogisticsControl",
+        "IEntity",
+        "IObjectWithTitle",
+        "IIsSafeAsHashKey",
+        "IEntityWithPortsEarlyExit",
+        "IEntityWithPorts",
+        "IStaticEntity",
+        "IEntityWithPosition",
+        "IAreaSelectableEntity",
+        "IRenderedEntity",
+        "IEntityWithStoredProductForUi"
+      ],
+      "abstract": true,
+      "methods": [
+        {
+          "name": "GetConnectedStorages",
+          "returns": "ReadOnlyArraySlice<StorageBase>"
+        },
+        {
+          "name": "IsProductSupported",
+          "returns": "bool",
+          "params": [
+            "ProductProto product"
+          ],
+          "virtual": true
+        },
+        {
+          "name": "SetLogisticsInputDisabled",
+          "params": [
+            "bool isDisabled"
+          ]
+        },
+        {
+          "name": "SetLogisticsOutputDisabled",
+          "params": [
+            "bool isDisabled"
+          ],
+          "virtual": true
+        },
+        {
+          "name": "UpdateLogisticsInputReg"
+        },
+        {
+          "name": "UpdateLogisticsOutputReg",
+          "virtual": true
+        },
+        {
+          "name": "TryAssignProduct",
+          "returns": "bool",
+          "params": [
+            "ProductProto product"
+          ]
+        },
+        {
+          "name": "SetNewProductAndCapacityClearOld",
+          "params": [
+            "ProductProto product"
+          ]
+        },
+        {
+          "name": "ForceNewCapacityTo",
+          "params": [
+            "Quantity capacity"
+          ]
+        },
+        {
+          "name": "CreateNewBuffer",
+          "returns": "LogisticsBuffer",
+          "params": [
+            "Quantity capacity",
+            "ProductProto product"
+          ],
+          "virtual": true
+        },
+        {
+          "name": "GetVehicleInputBufferPriority",
+          "returns": "Option<IInputBufferPriorityProvider>",
+          "params": [
+            "LogisticsBuffer buffer"
+          ],
+          "virtual": true
+        },
+        {
+          "name": "GetVehicleOutputBufferPriority",
+          "returns": "Option<IOutputBufferPriorityProvider>",
+          "params": [
+            "LogisticsBuffer buffer"
+          ],
+          "virtual": true
+        },
+        {
+          "name": "ToggleClearProduct"
+        },
+        {
+          "name": "CanMoveSlider",
+          "returns": "bool"
+        },
+        {
+          "name": "ClearAssignedProduct",
+          "virtual": true
+        },
+        {
+          "_note": "... and 16 more methods (see full reference)"
+        }
+      ],
+      "properties": [
+        {
+          "name": "IsOperational",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "ReportFullStorageCapacityInStats",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsNotEmpty",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsNotFull",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "LogisticsInputControl",
+          "type": "LogisticsControl",
+          "access": "get"
+        },
+        {
+          "name": "LogisticsOutputControl",
+          "type": "LogisticsControl",
+          "access": "get"
+        },
+        {
+          "name": "IoDisabled",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "Buffer",
+          "type": "Option<LogisticsBuffer>",
+          "access": "get/set"
+        },
+        {
+          "name": "LastProductStoreStep",
+          "type": "SimStep",
+          "access": "get/set"
+        }
+      ]
+    },
+    "Mafi.Core.Buildings.Farms.Farm": {
+      "kind": "class",
+      "bases": [
+        "LayoutEntity",
+        "IEntityWithWorkers",
+        "IEntityWithGeneralPriority",
+        "IEntity",
+        "IObjectWithTitle",
+        "IIsSafeAsHashKey",
+        "IUpgradableEntity",
+        "IStaticEntity",
+        "IEntityWithPosition",
+        "IAreaSelectableEntity",
+        "IRenderedEntity",
+        "IEntityWithReplaceVerification",
+        "IEntityWithSound",
+        "IEntityWithLogisticsControl",
+        "IMaintainedEntity",
+        "IEntityWithSimUpdate",
+        "IEntityWithCloneableConfig",
+        "IEntityWithPorts"
+      ],
+      "methods": [
+        {
+          "name": "GetCurrentYieldEstimate",
+          "returns": "ProductQuantity"
+        },
+        {
+          "name": "HarvestNow"
+        },
+        {
+          "name": "AssignCropToSlot",
+          "params": [
+            "Option<CropProto> crop",
+            "int slot"
+          ]
+        },
+        {
+          "name": "SetFertilityTarget",
+          "params": [
+            "Percent fertility"
+          ]
+        },
+        {
+          "name": "GetAvgYieldPerYearForProduct",
+          "returns": "ProductQuantity",
+          "params": [
+            "ProductProto product"
+          ]
+        },
+        {
+          "name": "ForceNextSlot"
+        },
+        {
+          "name": "OnDestroy"
+        },
+        {
+          "name": "SetLogisticsInputMode",
+          "params": [
+            "EntityLogisticsMode mode"
+          ]
+        },
+        {
+          "name": "SetLogisticsOutputMode",
+          "params": [
+            "EntityLogisticsMode mode"
+          ]
+        },
+        {
+          "name": "SerializeData",
+          "params": [
+            "BlobWriter writer"
+          ]
+        },
+        {
+          "name": "DeserializeData",
+          "params": [
+            "BlobReader reader"
+          ]
+        }
+      ],
+      "properties": [
+        {
+          "name": "UpgradableProto",
+          "type": "IProtoWithUpgrade",
+          "access": "get"
+        },
+        {
+          "name": "CanBePaused",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "Maintenance",
+          "type": "IEntityMaintenanceProvider",
+          "access": "get/set"
+        },
+        {
+          "name": "IsIdleForMaintenance",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "CurrentState",
+          "type": "State",
+          "access": "get/set"
+        },
+        {
+          "name": "CurrentCrop",
+          "type": "Option<Crop>",
+          "access": "get/set"
+        },
+        {
+          "name": "PreviousCrop",
+          "type": "Option<Crop>",
+          "access": "get/set"
+        },
+        {
+          "name": "NotifyOnFullBuffer",
+          "type": "bool",
+          "access": "get/set"
+        },
+        {
+          "name": "SoilWaterBuffer",
+          "type": "IProductBufferReadOnly",
+          "access": "get"
+        },
+        {
+          "name": "AvgWaterNeedPerMonth",
+          "type": "PartialQuantity",
+          "access": "get/set"
+        },
+        {
+          "name": "ImportedWaterBuffer",
+          "type": "IProductBufferReadOnly",
+          "access": "get"
+        },
+        {
+          "name": "OutputBuffers",
+          "type": "IReadOnlyCollection<IProductBuffer>",
+          "access": "get"
+        },
+        {
+          "name": "Fertility",
+          "type": "Percent",
+          "access": "get/set"
+        },
+        {
+          "name": "NaturalFertilityEquilibrium",
+          "type": "Percent",
+          "access": "get/set"
+        },
+        {
+          "name": "NaturalReplenishPerDay",
+          "type": "Percent",
+          "access": "get/set"
+        },
+        {
+          "name": "StoredFertilizerCount",
+          "type": "Quantity",
+          "access": "get/set"
+        },
+        {
+          "name": "StoredFertilizerCapacity",
+          "type": "Quantity",
+          "access": "get/set"
+        },
+        {
+          "name": "MaxFertilityProvidedByFertilizer",
+          "type": "Percent",
+          "access": "get/set"
+        },
+        {
+          "name": "FertilityPerFertilizer",
+          "type": "Percent",
+          "access": "get/set"
+        },
+        {
+          "name": "FertilityTargetIndex",
+          "type": "int",
+          "access": "get/set"
+        },
+        {
+          "name": "FertilityTargetValue",
+          "type": "Percent",
+          "access": "get/set"
+        },
+        {
+          "name": "FertilityNeededPerDay",
+          "type": "Percent",
+          "access": "get/set"
+        },
+        {
+          "name": "Schedule",
+          "type": "ReadOnlyArray<Option<CropProto>>",
+          "access": "get"
+        },
+        {
+          "name": "ActiveScheduleIndex",
+          "type": "int",
+          "access": "get/set"
+        },
+        {
+          "name": "LifetimePlantedCropsCount",
+          "type": "int",
+          "access": "get/set"
+        },
+        {
+          "name": "IsIrrigating",
+          "type": "bool",
+          "access": "get/set"
+        },
+        {
+          "name": "TotalRotationDurationDays",
+          "type": "int",
+          "access": "get/set"
+        },
+        {
+          "name": "AvgYieldPerYear",
+          "type": "ReadOnlyArray<ProductQuantity>",
+          "access": "get"
+        },
+        {
+          "name": "LogisticsInputMode",
+          "type": "EntityLogisticsMode",
+          "access": "get"
+        },
+        {
+          "name": "LogisticsOutputMode",
+          "type": "EntityLogisticsMode",
+          "access": "get"
+        }
+      ]
+    },
+    "Mafi.Core.Buildings.Farms.AnimalFarm": {
+      "kind": "class",
+      "bases": [
+        "LayoutEntity",
+        "IEntityWithWorkers",
+        "IEntityWithGeneralPriority",
+        "IEntity",
+        "IObjectWithTitle",
+        "IIsSafeAsHashKey",
+        "IUpgradableEntity",
+        "IStaticEntity",
+        "IEntityWithPosition",
+        "IAreaSelectableEntity",
+        "IRenderedEntity",
+        "IEntityWithReplaceVerification",
+        "IEntityWithLogisticsControl",
+        "IEntityWithPorts",
+        "IAnimatedEntity",
+        "IEntityWithSimUpdate",
+        "IEntityWithCloneableConfig"
+      ],
+      "methods": [
+        {
+          "name": "AddAnimals",
+          "returns": "int",
+          "params": [
+            "int count"
+          ]
+        },
+        {
+          "name": "RemoveAnimals",
+          "returns": "int",
+          "params": [
+            "int count"
+          ]
+        },
+        {
+          "name": "SetSlaughterStep",
+          "params": [
+            "int? slaughterStep"
+          ]
+        },
+        {
+          "name": "ToggleGrowthPause"
+        },
+        {
+          "name": "CanStartDeconstruction",
+          "returns": "EntityValidationResult"
+        },
+        {
+          "name": "OnDestroy"
+        },
+        {
+          "name": "SetLogisticsInputMode",
+          "params": [
+            "EntityLogisticsMode mode"
+          ]
+        },
+        {
+          "name": "SetLogisticsOutputMode",
+          "params": [
+            "EntityLogisticsMode mode"
+          ]
+        },
+        {
+          "name": "SerializeData",
+          "params": [
+            "BlobWriter writer"
+          ]
+        },
+        {
+          "name": "DeserializeData",
+          "params": [
+            "BlobReader reader"
+          ]
+        }
+      ],
+      "properties": [
+        {
+          "name": "UpgradableProto",
+          "type": "IProtoWithUpgrade",
+          "access": "get"
+        },
+        {
+          "name": "CanBePaused",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "CurrentState",
+          "type": "State",
+          "access": "get/set"
+        },
+        {
+          "name": "AnimationParams",
+          "type": "ImmutableArray<AnimationParams>",
+          "access": "get"
+        },
+        {
+          "name": "AnimationStatesProvider",
+          "type": "AnimationStatesProvider",
+          "access": "get/set"
+        },
+        {
+          "name": "FoodInputBuffer",
+          "type": "IProductBuffer",
+          "access": "get"
+        },
+        {
+          "name": "WaterInputBuffer",
+          "type": "IProductBuffer",
+          "access": "get"
+        },
+        {
+          "name": "ProductProducedBuffer",
+          "type": "Option<IProductBuffer>",
+          "access": "get"
+        },
+        {
+          "name": "CarcassBuffer",
+          "type": "IProductBuffer",
+          "access": "get"
+        },
+        {
+          "name": "AnimalsCount",
+          "type": "int",
+          "access": "get/set"
+        },
+        {
+          "name": "CapacityLeft",
+          "type": "int",
+          "access": "get"
+        },
+        {
+          "name": "IsSlaughteringEnabled",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsGrowthPaused",
+          "type": "bool",
+          "access": "get/set"
+        },
+        {
+          "name": "AreAnimalsStarving",
+          "type": "bool",
+          "access": "get/set"
+        },
+        {
+          "name": "AreAnimalsMissingWater",
+          "type": "bool",
+          "access": "get/set"
+        },
+        {
+          "name": "SlaughterLimit",
+          "type": "int?",
+          "access": "get/set"
+        },
+        {
+          "name": "LogisticsInputMode",
+          "type": "EntityLogisticsMode",
+          "access": "get"
+        },
+        {
+          "name": "LogisticsOutputMode",
+          "type": "EntityLogisticsMode",
+          "access": "get"
+        }
+      ]
+    },
+    "Mafi.Core.Entities.Dynamic.Vehicle": {
+      "kind": "class",
+      "bases": [
+        "PathFindingEntity",
+        "IEntityWithWorkers",
+        "IEntityWithGeneralPriority",
+        "IEntity",
+        "IObjectWithTitle",
+        "IIsSafeAsHashKey",
+        "IMaintainedEntity",
+        "IAssignedVehicleEntityFriend",
+        "IObjectWithCustomTitle",
+        "IEntityWithGeneralPriorityFriend",
+        "IEntityWithFuelTank"
+      ],
+      "abstract": true,
+      "methods": [
+        {
+          "name": "OnPropertiesChanged"
+        },
+        {
+          "name": "SetToAutoRequestRefuelingTrucks",
+          "params": [
+            "IFuelStationsManager fuelStationManager"
+          ]
+        },
+        {
+          "name": "ConsumeFuelPerUpdate",
+          "params": [
+            "VehicleFuelConsumption? consumptionOverride"
+          ]
+        },
+        {
+          "name": "AddFuelExactly",
+          "params": [
+            "ProductQuantity fuel"
+          ]
+        },
+        {
+          "name": "AddFuelAsMuchAs",
+          "returns": "Quantity",
+          "params": [
+            "ProductQuantity fuel"
+          ]
+        },
+        {
+          "name": "GetCurrentFuelUsagePer60",
+          "returns": "PartialQuantity"
+        },
+        {
+          "name": "GetMaxFuelUsagePer60",
+          "returns": "PartialQuantity"
+        },
+        {
+          "name": "GetSlowDownMessageForUi",
+          "returns": "LocStrFormatted",
+          "virtual": true
+        },
+        {
+          "name": "SimUpdateInternal"
+        },
+        {
+          "name": "OnDestroy"
+        },
+        {
+          "name": "DoJob",
+          "returns": "bool"
+        },
+        {
+          "name": "OnAssignTo",
+          "params": [
+            "IEntityAssignedWithVehicles owner",
+            "bool doNotCancelJobs"
+          ],
+          "virtual": true
+        },
+        {
+          "name": "UnassignFrom",
+          "params": [
+            "IEntityAssignedWithVehicles owner",
+            "bool cancelJobs"
+          ],
+          "virtual": true
+        },
+        {
+          "name": "SetLogisticsZone",
+          "params": [
+            "Option<LogisticsZone> zone"
+          ]
+        },
+        {
+          "name": "ResolveCanConstructZoneMask",
+          "returns": "ulong"
+        },
+        {
+          "_note": "... and 19 more methods (see full reference)"
+        }
+      ],
+      "properties": [
+        {
+          "name": "CanBePaused",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "CustomTitle",
+          "type": "Option<string>",
+          "access": "get/set"
+        },
+        {
+          "name": "AssignedZone",
+          "type": "Option<LogisticsZone>",
+          "access": "get/set"
+        },
+        {
+          "name": "AssignedTo",
+          "type": "Option<IEntityAssignedWithVehicles>",
+          "access": "get/set"
+        },
+        {
+          "name": "NeedsRefueling",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsFuelTankEmpty",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "CanRunWithNoFuel",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "FuelTank",
+          "type": "Option<IFuelTankReadonly>",
+          "access": "get"
+        },
+        {
+          "name": "IsOnWayToDepotForScrap",
+          "type": "bool",
+          "access": "get/set"
+        },
+        {
+          "name": "IsOnWayToDepotForReplacement",
+          "type": "bool",
+          "access": "get/set"
+        },
+        {
+          "name": "ReplacementProto",
+          "type": "Option<DrivingEntityProto>",
+          "access": "get/set"
+        },
+        {
+          "name": "ReplaceQueued",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "HasFuelNotificationOn",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "Maintenance",
+          "type": "IEntityMaintenanceProvider",
+          "access": "get/set"
+        },
+        {
+          "name": "GeneralPriority",
+          "type": "int",
+          "access": "get/set"
+        },
+        {
+          "name": "IsCargoAffectedByGeneralPriority",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsGeneralPriorityVisible",
+          "type": "bool",
+          "access": "get"
+        }
+      ]
+    },
+    "Mafi.Core.Factory.NuclearReactors.NuclearReactor": {
+      "kind": "class",
+      "bases": [
+        "LayoutEntity",
+        "IEntityWithWorkers",
+        "IEntityWithGeneralPriority",
+        "IEntity",
+        "IObjectWithTitle",
+        "IIsSafeAsHashKey",
+        "IMaintainedEntity",
+        "IUpgradableEntity",
+        "IStaticEntity",
+        "IEntityWithPosition",
+        "IAreaSelectableEntity",
+        "IRenderedEntity",
+        "IEntityWithReplaceVerification",
+        "IEntityWithPorts",
+        "IEntityWithSimpleLogisticsControl",
+        "IRecipeExecutorForUi",
+        "IOutputBufferPriorityProvider",
+        "IInputBufferPriorityProvider",
+        "IEntityWithEmission",
+        "IComputingConsumingEntity",
+        "IEntityWithSimUpdate",
+        "IEntityWithSound",
+        "IEntityWithCloneableConfig",
+        "IEntityWithProductivityCounter"
+      ],
+      "methods": [
+        {
+          "name": "OnPortsLoadOrChange"
+        },
+        {
+          "name": "SetTargetPowerLevel",
+          "params": [
+            "Percent target"
+          ]
+        },
+        {
+          "name": "SetEnrichmentStep",
+          "params": [
+            "int enrichmentStep",
+            "bool skipRefreshRecipes"
+          ]
+        },
+        {
+          "name": "SetAutomatedRegulation",
+          "params": [
+            "bool regulateAutomatically"
+          ]
+        },
+        {
+          "name": "IsAllowedFuel",
+          "returns": "bool",
+          "params": [
+            "ProductProto fuelProto"
+          ]
+        },
+        {
+          "name": "TrySetAllowedFuel",
+          "returns": "bool",
+          "params": [
+            "ProductProto fuelProto",
+            "bool isAllowed"
+          ]
+        },
+        {
+          "name": "OnDestroy"
+        },
+        {
+          "name": "CanStartDeconstruction",
+          "returns": "EntityValidationResult"
+        },
+        {
+          "name": "StartDeconstructionIfCan"
+        },
+        {
+          "name": "CanReplaceWith",
+          "returns": "bool",
+          "params": [
+            "IProtoWithUpgrade newProto",
+            "LocStrFormatted errorMessage"
+          ]
+        },
+        {
+          "name": "TryReplaceSelf",
+          "returns": "bool",
+          "params": [
+            "IProtoWithUpgrade newProto",
+            "bool dryRun",
+            "LocStrFormatted errorMessage"
+          ]
+        },
+        {
+          "name": "AddToConfig",
+          "params": [
+            "EntityConfigData data"
+          ]
+        },
+        {
+          "name": "ApplyConfig",
+          "params": [
+            "EntityConfigData data"
+          ]
+        },
+        {
+          "name": "EnrichmentProcessedPer60",
+          "returns": "PartialQuantity"
+        },
+        {
+          "name": "SetLogisticsInputDisabled",
+          "params": [
+            "bool isDisabled"
+          ]
+        },
+        {
+          "_note": "... and 7 more methods (see full reference)"
+        }
+      ],
+      "properties": [
+        {
+          "name": "MaxPowerLevel",
+          "type": "int",
+          "access": "get"
+        },
+        {
+          "name": "MaxPowerLevelPercent",
+          "type": "Percent",
+          "access": "get"
+        },
+        {
+          "name": "MeltdownAtHeat",
+          "type": "int",
+          "access": "get"
+        },
+        {
+          "name": "UpgradableProto",
+          "type": "IProtoWithUpgrade",
+          "access": "get"
+        },
+        {
+          "name": "CanBePaused",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "LogisticsInputControl",
+          "type": "LogisticsControl",
+          "access": "get"
+        },
+        {
+          "name": "LogisticsOutputControl",
+          "type": "LogisticsControl",
+          "access": "get"
+        },
+        {
+          "name": "IsCargoAffectedByGeneralPriority",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "Maintenance",
+          "type": "IEntityMaintenanceProvider",
+          "access": "get/set"
+        },
+        {
+          "name": "CurrentState",
+          "type": "State",
+          "access": "get/set"
+        },
+        {
+          "name": "IsOverheated",
+          "type": "bool",
+          "access": "get/set"
+        },
+        {
+          "name": "ActiveRecipes",
+          "type": "ImmutableArray<IRecipeForUi>",
+          "access": "get/set"
+        },
+        {
+          "name": "AllRecipes",
+          "type": "ImmutableArray<IRecipeForUi>",
+          "access": "get/set"
+        },
+        {
+          "name": "EmissionIntensity",
+          "type": "float?",
+          "access": "get"
+        },
+        {
+          "name": "ComputingConsumer",
+          "type": "Option<IComputingConsumerReadonly>",
+          "access": "get"
+        },
+        {
+          "name": "DurationMultiplier",
+          "type": "Percent",
+          "access": "get"
+        },
+        {
+          "name": "HeatAmount",
+          "type": "int",
+          "access": "get/set"
+        },
+        {
+          "name": "OptimalHeatForCurrentPower",
+          "type": "int",
+          "access": "get/set"
+        },
+        {
+          "name": "StartEmergencyCoolingAtHeat",
+          "type": "int",
+          "access": "get/set"
+        },
+        {
+          "name": "IsInMeltdown",
+          "type": "bool",
+          "access": "get/set"
+        },
+        {
+          "name": "CurrentPowerLevel",
+          "type": "Percent",
+          "access": "get/set"
+        },
+        {
+          "name": "TargetPowerLevel",
+          "type": "Percent",
+          "access": "get/set"
+        },
+        {
+          "name": "CoolantInBuffer",
+          "type": "IProductBuffer",
+          "access": "get"
+        },
+        {
+          "name": "CoolantOutBuffer",
+          "type": "IProductBuffer",
+          "access": "get"
+        },
+        {
+          "name": "AllowedFuel",
+          "type": "IIndexable<NuclearReactorProto.FuelData>",
+          "access": "get"
+        },
+        {
+          "name": "IsAutomaticPowerRegulationSupported",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsAutomaticPowerRegulationEnabled",
+          "type": "bool",
+          "access": "get/set"
+        },
+        {
+          "name": "EnrichmentInputBuffer",
+          "type": "Option<IProductBufferReadOnly>",
+          "access": "get"
+        },
+        {
+          "name": "EnrichmentOutputBuffer",
+          "type": "Option<IProductBufferReadOnly>",
+          "access": "get"
+        },
+        {
+          "name": "EnrichmentStep",
+          "type": "int",
+          "access": "get/set"
+        }
+      ]
+    },
+    "Mafi.Core.Factory.Datacenters.DataCenter": {
+      "kind": "class",
+      "bases": [
+        "LayoutEntity",
+        "IMaintainedEntity",
+        "IEntityWithGeneralPriority",
+        "IEntity",
+        "IObjectWithTitle",
+        "IIsSafeAsHashKey",
+        "IEntityWithWorkers",
+        "IElectricityConsumingEntity",
+        "IEntityWithSimUpdate",
+        "IComputingGenerator",
+        "IStaticEntity",
+        "IEntityWithPosition",
+        "IAreaSelectableEntity",
+        "IRenderedEntity",
+        "IEntityWithPorts",
+        "IEntityWithProductivityCounter"
+      ],
+      "methods": [
+        {
+          "name": "OnPortsLoadOrChange"
+        },
+        {
+          "name": "GenerateComputing",
+          "returns": "Computing"
+        },
+        {
+          "name": "GetNumberOfRacksFor",
+          "returns": "int",
+          "params": [
+            "ServerRackProto proto"
+          ]
+        },
+        {
+          "name": "AddServerRack",
+          "returns": "bool",
+          "params": [
+            "ServerRackProto proto"
+          ]
+        },
+        {
+          "name": "TryAddServerRack",
+          "returns": "bool",
+          "params": [
+            "ServerRackProto rackProto"
+          ]
+        },
+        {
+          "name": "TryRemoveServerRack",
+          "returns": "bool",
+          "params": [
+            "ServerRackProto rackProto"
+          ]
+        },
+        {
+          "name": "GetRackCounts",
+          "returns": "IEnumerable<KeyValuePair<ServerRackProto, int>>"
+        },
+        {
+          "name": "OnDestroy"
+        },
+        {
+          "name": "SerializeData",
+          "params": [
+            "BlobWriter writer"
+          ]
+        },
+        {
+          "name": "DeserializeData",
+          "params": [
+            "BlobReader reader"
+          ]
+        }
+      ],
+      "properties": [
+        {
+          "name": "CanBePaused",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "CurrentState",
+          "type": "State",
+          "access": "get/set"
+        },
+        {
+          "name": "IsCargoAffectedByGeneralPriority",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "RacksCount",
+          "type": "int",
+          "access": "get/set"
+        },
+        {
+          "name": "MaxComputingGenerationCapacity",
+          "type": "Computing",
+          "access": "get/set"
+        },
+        {
+          "name": "PowerRequired",
+          "type": "Electricity",
+          "access": "get/set"
+        },
+        {
+          "name": "ServersCounts",
+          "type": "IReadOnlyDictionary<ServerRackProto, int>",
+          "access": "get"
+        },
+        {
+          "name": "ElectricityConsumer",
+          "type": "Option<IElectricityConsumerReadonly>",
+          "access": "get"
+        },
+        {
+          "name": "Maintenance",
+          "type": "IEntityMaintenanceProvider",
+          "access": "get/set"
+        },
+        {
+          "name": "MaintenanceCosts",
+          "type": "MaintenanceCosts",
+          "access": "get/set"
+        },
+        {
+          "name": "RacksMaintenance",
+          "type": "PartialQuantity",
+          "access": "get/set"
+        },
+        {
+          "name": "WorkersNeeded",
+          "type": "int",
+          "access": "get"
+        },
+        {
+          "name": "CoolantInBuffer",
+          "type": "IProductBufferReadOnly",
+          "access": "get"
+        },
+        {
+          "name": "CoolantOutBuffer",
+          "type": "IProductBufferReadOnly",
+          "access": "get"
+        },
+        {
+          "name": "CoolantInPerMonth",
+          "type": "PartialQuantity",
+          "access": "get/set"
+        },
+        {
+          "name": "CoolantOutPerMonth",
+          "type": "PartialQuantity",
+          "access": "get/set"
+        }
+      ]
+    },
+    "Mafi.Core.Buildings.Mine.MineTower": {
+      "kind": "class",
+      "bases": [
+        "LayoutEntity",
+        "IAreaManagingTower",
+        "IEntity",
+        "IObjectWithTitle",
+        "IIsSafeAsHashKey",
+        "IAssignableToFuelStation",
+        "IEntityAssignedAsOutput",
+        "ILayoutEntity",
+        "IStaticEntity",
+        "IEntityWithPosition",
+        "IAreaSelectableEntity",
+        "IRenderedEntity",
+        "IEntityAssignedAsInput",
+        "IEntityAssignedWithVehicles",
+        "IEntityWithCloneableConfig",
+        "IZoneMaskObserver"
+      ],
+      "methods": [
+        {
+          "name": "CanAcceptDumpOf",
+          "returns": "bool",
+          "params": [
+            "ProductProto product"
+          ]
+        },
+        {
+          "name": "AddProductToDump",
+          "params": [
+            "LooseProductProto product"
+          ]
+        },
+        {
+          "name": "RemoveProductToDump",
+          "params": [
+            "LooseProductProto product"
+          ]
+        },
+        {
+          "name": "AddProductToNotifyIfCannotGetRidOff",
+          "params": [
+            "LooseProductProto product"
+          ]
+        },
+        {
+          "name": "RemoveProductToNotifyIfCannotGetRidOff",
+          "params": [
+            "LooseProductProto product"
+          ]
+        },
+        {
+          "name": "OnEnabledChanged"
+        },
+        {
+          "name": "OnDestroy"
+        },
+        {
+          "name": "CanBeAssignedWithInput",
+          "returns": "bool",
+          "params": [
+            "IEntityAssignedAsInput entity"
+          ]
+        },
+        {
+          "name": "CanBeAssignedWithOutput",
+          "returns": "bool",
+          "params": [
+            "IEntityAssignedAsOutput entity"
+          ]
+        },
+        {
+          "name": "SetNewArea",
+          "params": [
+            "PolygonTerrainArea2i area"
+          ]
+        },
+        {
+          "name": "CalculateInitialArea",
+          "returns": "PolygonTerrainArea2i"
+        },
+        {
+          "name": "CanVehicleBeAssigned",
+          "returns": "bool",
+          "params": [
+            "DynamicEntityProto vehicleProto"
+          ]
+        },
+        {
+          "name": "AssignVehicle",
+          "params": [
+            "Vehicle vehicle",
+            "bool doNotCancelJobs"
+          ]
+        },
+        {
+          "name": "UnassignVehicle",
+          "params": [
+            "Vehicle vehicle",
+            "bool cancelJobs"
+          ]
+        },
+        {
+          "name": "SerializeData",
+          "params": [
+            "BlobWriter writer"
+          ]
+        },
+        {
+          "_note": "... and 1 more methods (see full reference)"
+        }
+      ],
+      "properties": [
+        {
+          "name": "CanBePaused",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "ZoneMask",
+          "type": "ulong",
+          "access": "get/set"
+        },
+        {
+          "name": "AssignedInputs",
+          "type": "Mafi.Collections.IReadOnlySet<IEntityAssignedAsInput>",
+          "access": "get"
+        },
+        {
+          "name": "AssignedOutputs",
+          "type": "Mafi.Collections.IReadOnlySet<IEntityAssignedAsOutput>",
+          "access": "get"
+        },
+        {
+          "name": "AssignedInputStorages",
+          "type": "Mafi.Collections.IReadOnlySet<IEntityAssignedAsInput>",
+          "access": "get"
+        },
+        {
+          "name": "AssignedInputOreSorters",
+          "type": "Mafi.Collections.IReadOnlySet<OreSortingPlant>",
+          "access": "get"
+        },
+        {
+          "name": "AssignedOutputStorages",
+          "type": "Mafi.Collections.IReadOnlySet<IEntityAssignedAsOutput>",
+          "access": "get"
+        },
+        {
+          "name": "AllowNonAssignedOutput",
+          "type": "bool",
+          "access": "get/set"
+        },
+        {
+          "name": "AssignedFuelStations",
+          "type": "Mafi.Collections.IReadOnlySet<FuelStation>",
+          "access": "get"
+        },
+        {
+          "name": "AssignedInputTowers",
+          "type": "IIndexable<MineTower>",
+          "access": "get"
+        },
+        {
+          "name": "AssignedOutputTowers",
+          "type": "IIndexable<MineTower>",
+          "access": "get"
+        },
+        {
+          "name": "ManagedDesignations",
+          "type": "Mafi.Collections.IReadOnlySet<TerrainDesignation>",
+          "access": "get"
+        },
+        {
+          "name": "ManagedDumpingDesignations",
+          "type": "Mafi.Collections.IReadOnlySet<TerrainDesignation>",
+          "access": "get"
+        },
+        {
+          "name": "DumpableProducts",
+          "type": "Mafi.Collections.IReadOnlySet<ProductProto>",
+          "access": "get"
+        },
+        {
+          "name": "ProductsToNotifyIfCannotGetRidOf",
+          "type": "Mafi.Collections.IReadOnlySet<ProductProto>",
+          "access": "get"
+        },
+        {
+          "name": "Area",
+          "type": "PolygonTerrainArea2i",
+          "access": "get/set"
+        },
+        {
+          "name": "AssignedExcavatorsTotal",
+          "type": "int",
+          "access": "get"
+        },
+        {
+          "name": "AllAssignedExcavators",
+          "type": "IIndexable<Excavator>",
+          "access": "get"
+        },
+        {
+          "name": "AssignedTrucksTotal",
+          "type": "int",
+          "access": "get"
+        },
+        {
+          "name": "AllVehicles",
+          "type": "IIndexable<Vehicle>",
+          "access": "get"
+        }
+      ]
+    },
+    "Mafi.Core.Buildings.Settlements.Settlement": {
+      "kind": "class",
+      "bases": [
+        "IEntityObserverForEnabled",
+        "IEntityObserver",
+        "IEntityObserverForUpgrade"
+      ],
+      "methods": [
+        {
+          "name": "MergeIn",
+          "params": [
+            "Settlement other"
+          ]
+        },
+        {
+          "name": "OnNewDay",
+          "params": [
+            "int islandPopulationWithoutHomeless",
+            "int homelessToFeed",
+            "int homelessNotFed"
+          ]
+        },
+        {
+          "name": "GetMaxUnityProvidedFor",
+          "returns": "Upoints",
+          "params": [
+            "FoodProto foodProto",
+            "Percent? popRatio"
+          ]
+        },
+        {
+          "name": "OnNewMonth",
+          "params": [
+            "int islandPopulationWithoutHomeless"
+          ]
+        },
+        {
+          "name": "TryAccomodate",
+          "returns": "int",
+          "params": [
+            "int population"
+          ]
+        },
+        {
+          "name": "TryRemove",
+          "returns": "int",
+          "params": [
+            "int population"
+          ]
+        },
+        {
+          "name": "AddSlotModule",
+          "params": [
+            "IStaticEntity entity"
+          ]
+        },
+        {
+          "name": "AddSquareModule",
+          "params": [
+            "ISettlementSquareModule squareModule"
+          ]
+        },
+        {
+          "name": "RemoveSquareModule",
+          "params": [
+            "ISettlementSquareModule squareModule"
+          ]
+        },
+        {
+          "name": "Test_SetBaseLandfillPerPopPerDay",
+          "params": [
+            "PartialQuantity partialQuantity"
+          ]
+        },
+        {
+          "name": "TransformProductIntoWaste",
+          "params": [
+            "ProductProto product",
+            "Quantity quantity"
+          ]
+        },
+        {
+          "name": "SerializeData",
+          "params": [
+            "BlobWriter writer"
+          ],
+          "virtual": true
+        },
+        {
+          "name": "DeserializeData",
+          "params": [
+            "BlobReader reader"
+          ],
+          "virtual": true
+        }
+      ],
+      "properties": [
+        {
+          "name": "TotalHousingCapacity",
+          "type": "int",
+          "access": "get/set"
+        },
+        {
+          "name": "UpointsCapacity",
+          "type": "Upoints",
+          "access": "get/set"
+        },
+        {
+          "name": "Population",
+          "type": "int",
+          "access": "get/set"
+        },
+        {
+          "name": "FreeHousingCapacity",
+          "type": "int",
+          "access": "get"
+        },
+        {
+          "name": "AmountStarvedToDeathLastMonth",
+          "type": "int",
+          "access": "get/set"
+        },
+        {
+          "name": "ArePeopleStarving",
+          "type": "bool",
+          "access": "get/set"
+        },
+        {
+          "name": "HousingModules",
+          "type": "IReadOnlyCollection<SettlementHousingModule>",
+          "access": "get"
+        },
+        {
+          "name": "SquareModules",
+          "type": "IReadOnlyCollection<ISettlementSquareModule>",
+          "access": "get"
+        },
+        {
+          "name": "MonthsOfFood",
+          "type": "int",
+          "access": "get/set"
+        },
+        {
+          "name": "FoodNeed",
+          "type": "PopNeed",
+          "access": "get"
+        },
+        {
+          "name": "AllFoodModules",
+          "type": "IIndexable<SettlementFoodModule>",
+          "access": "get"
+        },
+        {
+          "name": "HasNoFoodModule",
+          "type": "bool",
+          "access": "get/set"
+        },
+        {
+          "name": "FoodTypesMap",
+          "type": "IReadOnlyDictionary<ProductProto, FoodData>",
+          "access": "get"
+        },
+        {
+          "name": "NominalHealthLastDayFromFood",
+          "type": "Percent",
+          "access": "get/set"
+        },
+        {
+          "name": "FoodCategoriesWithHealthSatisfaction",
+          "type": "Percent",
+          "access": "get/set"
+        },
+        {
+          "name": "CategoriesWithHealthBenefitTotal",
+          "type": "int",
+          "access": "get/set"
+        },
+        {
+          "name": "NumberOfWorkersWithheld",
+          "type": "int",
+          "access": "get/set"
+        },
+        {
+          "name": "AllHospitals",
+          "type": "IIndexable<Hospital>",
+          "access": "get"
+        },
+        {
+          "name": "LandfillInSettlement",
+          "type": "PartialQuantity",
+          "access": "get"
+        },
+        {
+          "name": "LandfillLimitForCurrentPopulation",
+          "type": "Quantity",
+          "access": "get"
+        },
+        {
+          "name": "NominalHealthPenaltyFromWasteLastDay",
+          "type": "Percent",
+          "access": "get/set"
+        },
+        {
+          "name": "BaseLandfillPerPopPerDay",
+          "type": "PartialQuantity",
+          "access": "get/set"
+        },
+        {
+          "name": "AllLandfillModules",
+          "type": "IIndexable<SettlementWasteModule>",
+          "access": "get"
+        },
+        {
+          "name": "BioWasteModules",
+          "type": "IIndexable<SettlementWasteModule>",
+          "access": "get"
+        },
+        {
+          "name": "RecyclablesModules",
+          "type": "IIndexable<SettlementWasteModule>",
+          "access": "get"
+        }
+      ]
+    },
+    "Mafi.Core.Buildings.ResearchLab.ResearchLab": {
+      "kind": "class",
+      "bases": [
+        "LayoutEntity",
+        "IUpgradableEntity",
+        "IStaticEntity",
+        "IEntityWithPosition",
+        "IAreaSelectableEntity",
+        "IRenderedEntity",
+        "IEntity",
+        "IObjectWithTitle",
+        "IIsSafeAsHashKey",
+        "IEntityWithReplaceVerification",
+        "IEntityWithWorkers",
+        "IEntityWithGeneralPriority",
+        "IMaintainedEntity",
+        "IUnityConsumingEntity",
+        "IEntityWithEmission",
+        "IAnimatedEntity",
+        "IElectricityConsumingEntity",
+        "IEntityWithPorts",
+        "IEntityWithLogisticsControl",
+        "IComputingConsumingEntity",
+        "IEntityWithSimUpdate",
+        "IInputBufferPriorityProvider",
+        "IOutputBufferPriorityProvider",
+        "IEntityWithProductivityCounter"
+      ],
+      "methods": [
+        {
+          "name": "OnDestroy"
+        },
+        {
+          "name": "GetInputPriority",
+          "returns": "BufferStrategy",
+          "params": [
+            "IProductBuffer buffer",
+            "Quantity pendingQuantity"
+          ]
+        },
+        {
+          "name": "GetOutputPriority",
+          "returns": "BufferStrategy",
+          "params": [
+            "OutputPriorityRequest request"
+          ]
+        },
+        {
+          "name": "SetLogisticsInputMode",
+          "params": [
+            "EntityLogisticsMode mode"
+          ]
+        },
+        {
+          "name": "SetLogisticsOutputMode",
+          "params": [
+            "EntityLogisticsMode mode"
+          ]
+        },
+        {
+          "name": "SerializeData",
+          "params": [
+            "BlobWriter writer"
+          ]
+        },
+        {
+          "name": "DeserializeData",
+          "params": [
+            "BlobReader reader"
+          ]
+        }
+      ],
+      "properties": [
+        {
+          "name": "UpgradableProto",
+          "type": "IProtoWithUpgrade",
+          "access": "get"
+        },
+        {
+          "name": "CanBePaused",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "CurrentState",
+          "type": "State",
+          "access": "get/set"
+        },
+        {
+          "name": "AnimationParams",
+          "type": "ImmutableArray<AnimationParams>",
+          "access": "get"
+        },
+        {
+          "name": "AnimationStatesProvider",
+          "type": "AnimationStatesProvider",
+          "access": "get/set"
+        },
+        {
+          "name": "ElectricityConsumer",
+          "type": "Option<IElectricityConsumerReadonly>",
+          "access": "get"
+        },
+        {
+          "name": "ComputingConsumer",
+          "type": "Option<IComputingConsumerReadonly>",
+          "access": "get"
+        },
+        {
+          "name": "CurrentResearch",
+          "type": "Option<ResearchNodeProto>",
+          "access": "get/set"
+        },
+        {
+          "name": "MaxMonthlyUnityConsumed",
+          "type": "Upoints",
+          "access": "get"
+        },
+        {
+          "name": "UpointsCategoryId",
+          "type": "Proto.ID",
+          "access": "get"
+        },
+        {
+          "name": "NotEnoughPower",
+          "type": "bool",
+          "access": "get/set"
+        },
+        {
+          "name": "UnityConsumer",
+          "type": "Option<UnityConsumer>",
+          "access": "get"
+        },
+        {
+          "name": "Maintenance",
+          "type": "IEntityMaintenanceProvider",
+          "access": "get/set"
+        },
+        {
+          "name": "IsBlockedOnAdvancedResearch",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "InputBuffer",
+          "type": "Option<IProductBuffer>",
+          "access": "get"
+        },
+        {
+          "name": "OutputBuffer",
+          "type": "Option<IProductBuffer>",
+          "access": "get"
+        },
+        {
+          "name": "StepsPerRecipe",
+          "type": "Fix32",
+          "access": "get"
+        },
+        {
+          "name": "LogisticsInputMode",
+          "type": "EntityLogisticsMode",
+          "access": "get"
+        },
+        {
+          "name": "LogisticsOutputMode",
+          "type": "EntityLogisticsMode",
+          "access": "get"
+        }
+      ]
+    },
+    "Mafi.Core.Entities.Static.Layout.LayoutEntity": {
+      "kind": "class",
+      "bases": [
+        "LayoutEntityBase",
+        "IObjectWithCustomTitle",
+        "IEntityWithGeneralPriorityFriend",
+        "IEntityWithGeneralPriority",
+        "IEntity",
+        "IObjectWithTitle",
+        "IIsSafeAsHashKey"
+      ],
+      "abstract": true,
+      "methods": [
+        {
+          "name": "Load_rebuildPorts"
+        },
+        {
+          "name": "OnPortsLoadOrChange",
+          "virtual": true
+        },
+        {
+          "name": "OnPortConnectionChanged",
+          "params": [
+            "IoPort ourPort",
+            "IoPort otherPort"
+          ]
+        },
+        {
+          "name": "OnPortConnectionChanged",
+          "params": [
+            "IoPort ourPort"
+          ],
+          "virtual": true
+        },
+        {
+          "name": "OnUpgradeDone",
+          "params": [
+            "IEntityProto oldProto",
+            "IProtoWithUpgrade newProto"
+          ]
+        },
+        {
+          "name": "AssertInputPortsOnly"
+        },
+        {
+          "name": "AssertOutputPortsOnly"
+        },
+        {
+          "name": "SerializeData",
+          "params": [
+            "BlobWriter writer"
+          ]
+        },
+        {
+          "name": "DeserializeData",
+          "params": [
+            "BlobReader reader"
+          ]
+        }
+      ],
+      "properties": [
+        {
+          "name": "CustomTitle",
+          "type": "Option<string>",
+          "access": "get/set"
+        },
+        {
+          "name": "GeneralPriority",
+          "type": "int",
+          "access": "get/set"
+        },
+        {
+          "name": "IsCargoAffectedByGeneralPriority",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsGeneralPriorityVisible",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "Ports",
+          "type": "ImmutableArray<IoPort>",
+          "access": "get/set"
+        },
+        {
+          "name": "PortTypeOverride",
+          "type": "IoPortType?",
+          "access": "get"
+        }
+      ]
+    }
+  },
+  "prototype_system": {
+    "_about": "Prototypes define static blueprints for entity types — costs, recipes, power needs, etc. Stored in ProtosDb, referenced by Proto.ID. Access via entity.Prototype.",
+    "Mafi.Core.Prototypes.Proto": {
+      "kind": "class",
+      "bases": [
+        "INotInitializedProto",
+        "IProtoInternalFriend",
+        "IProto",
+        "IComparable<Proto>",
+        "IEquatable<Proto>",
+        "IIsSafeAsHashKey"
+      ],
+      "abstract": true,
+      "methods": [
+        {
+          "name": "IsValidId",
+          "returns": "bool",
+          "params": [
+            "ID id"
+          ],
+          "static": true
+        },
+        {
+          "name": "SetAvailability",
+          "returns": "Proto",
+          "params": [
+            "bool isAvailable"
+          ]
+        },
+        {
+          "name": "SetAvailabilityRuntime",
+          "params": [
+            "bool isAvailable"
+          ]
+        },
+        {
+          "name": "MarkAsObsolete",
+          "returns": "Proto"
+        },
+        {
+          "name": "HasTag",
+          "returns": "bool",
+          "params": [
+            "Tag tag"
+          ]
+        },
+        {
+          "name": "AddTags",
+          "params": [
+            "Tagtags ?"
+          ]
+        },
+        {
+          "name": "AddTags",
+          "params": [
+            "IEnumerable<Tag> tags"
+          ]
+        },
+        {
+          "name": "ThrowIfInitialized"
+        },
+        {
+          "name": "ThrowIfNotInitialized"
+        },
+        {
+          "name": "OnInitialize",
+          "params": [
+            "ProtosDb protosDb"
+          ],
+          "virtual": true
+        },
+        {
+          "name": "AddOrReplaceParam",
+          "params": [
+            "IProtoParam param"
+          ]
+        },
+        {
+          "name": "AddParam",
+          "returns": "Proto",
+          "params": [
+            "IProtoParam param"
+          ]
+        },
+        {
+          "name": "TryGetParam",
+          "returns": "bool",
+          "params": [
+            "T paramValue"
+          ]
+        },
+        {
+          "name": "GetParam",
+          "returns": "Option<T>"
+        },
+        {
+          "name": "HasParam",
+          "returns": "bool"
+        },
+        {
+          "_note": "... and 7 more methods (see full reference)"
+        }
+      ],
+      "properties": [
+        {
+          "name": "Id",
+          "type": "ID",
+          "access": "get"
+        },
+        {
+          "name": "Strings",
+          "type": "Str",
+          "access": "get"
+        },
+        {
+          "name": "IsNotPhantom",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsInitialized",
+          "type": "bool",
+          "access": "get/set"
+        },
+        {
+          "name": "Mod",
+          "type": "IMod",
+          "access": "get/set"
+        },
+        {
+          "name": "Tags",
+          "type": "HybridSet<Tag>",
+          "access": "get/set"
+        },
+        {
+          "name": "IsAvailable",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsLocked",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsUnlocked",
+          "type": "bool",
+          "access": "get/set"
+        },
+        {
+          "name": "IsObsolete",
+          "type": "bool",
+          "access": "get/set"
+        }
+      ],
+      "fields": [
+        {
+          "name": "PHANTOM_ID_PREFIX",
+          "type": "string"
+        },
+        {
+          "name": "IsPhantom",
+          "type": "bool"
+        }
+      ]
+    },
+    "Mafi.Core.Prototypes.IProto": {
+      "kind": "interface",
+      "properties": [
+        {
+          "name": "Strings",
+          "type": "Proto.Str",
+          "access": "get"
+        },
+        {
+          "name": "Id",
+          "type": "Proto.ID",
+          "access": "get"
+        },
+        {
+          "name": "IsLocked",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsUnlocked",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsAvailable",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsNotAvailable",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsUnlockedAndAvailable",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsLockedOrUnavailable",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsInitialized",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsObsolete",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "Mod",
+          "type": "IMod",
+          "access": "get"
+        }
+      ]
+    },
+    "Mafi.Core.Prototypes.ProtosDb": {
+      "kind": "class",
+      "bases": [
+        "IProtosDbFriend"
+      ],
+      "methods": [
+        {
+          "name": "TrackProperty",
+          "params": [
+            "IProtoWithPropertiesUpdate proto",
+            "string propertyId"
+          ]
+        },
+        {
+          "name": "Add",
+          "returns": "T",
+          "params": [
+            "T proto",
+            "bool lockOnInit"
+          ]
+        },
+        {
+          "name": "RegisterPhantom",
+          "params": [
+            "ProtophantomProtos ?"
+          ]
+        },
+        {
+          "name": "TryRemove",
+          "returns": "Option<Proto>",
+          "params": [
+            "Proto.ID id"
+          ]
+        },
+        {
+          "name": "RemoveOrThrow",
+          "returns": "Proto",
+          "params": [
+            "Proto.ID id"
+          ]
+        },
+        {
+          "name": "Get",
+          "returns": "Option<Proto>",
+          "params": [
+            "Proto.ID id"
+          ]
+        },
+        {
+          "name": "Get",
+          "returns": "Option<T>",
+          "params": [
+            "Proto.ID id"
+          ]
+        },
+        {
+          "name": "GetOrLog",
+          "returns": "Option<T>",
+          "params": [
+            "Proto.ID id"
+          ]
+        },
+        {
+          "name": "TryGetProto",
+          "returns": "bool",
+          "params": [
+            "Proto.ID id",
+            "T proto"
+          ]
+        },
+        {
+          "name": "TryFindProtoIgnoreCase",
+          "returns": "bool",
+          "params": [
+            "string id",
+            "T proto"
+          ]
+        },
+        {
+          "name": "GetOrThrow",
+          "returns": "T",
+          "params": [
+            "Proto.ID id"
+          ]
+        },
+        {
+          "name": "All",
+          "returns": "IEnumerable<T>"
+        },
+        {
+          "name": "AnyOrDefault",
+          "returns": "T"
+        },
+        {
+          "name": "All",
+          "returns": "IEnumerable<Proto>",
+          "params": [
+            "Type protoType"
+          ]
+        },
+        {
+          "name": "Filter",
+          "returns": "IEnumerable<T>",
+          "params": [
+            "Func<T, bool> predicate"
+          ]
+        },
+        {
+          "_note": "... and 4 more methods (see full reference)"
+        }
+      ],
+      "properties": [
+        {
+          "name": "ActiveMod",
+          "type": "IMod",
+          "access": "get"
+        },
+        {
+          "name": "ProtosLockedOnInit",
+          "type": "Mafi.Collections.IReadOnlySet<Proto>",
+          "access": "get"
+        },
+        {
+          "name": "Phantoms",
+          "type": "IReadOnlyDictionary<Proto.ID, Proto>",
+          "access": "get"
+        },
+        {
+          "name": "PropertyIdsToTrack",
+          "type": "Mafi.Collections.IReadOnlySet<string>",
+          "access": "get"
+        }
+      ],
+      "fields": [
+        {
+          "name": "id",
+          "type": "Proto.ID"
+        },
+        {
+          "name": "predicate",
+          "type": "Func<T, bool>"
+        }
+      ]
+    },
+    "Mafi.Core.Entities.EntityProto": {
+      "kind": "class",
+      "bases": [
+        "Proto",
+        "IEntityProto",
+        "IProto",
+        "IProtoWithPropertiesUpdate"
+      ],
+      "abstract": true,
+      "methods": [
+        {
+          "name": "OnInitialize",
+          "params": [
+            "ProtosDb protosDb"
+          ]
+        },
+        {
+          "name": "OnPropertyUpdated",
+          "params": [
+            "IProperty property"
+          ],
+          "virtual": true
+        }
+      ],
+      "properties": [
+        {
+          "name": "EntityType",
+          "type": "Type",
+          "access": "get"
+        },
+        {
+          "name": "Costs",
+          "type": "EntityCosts",
+          "access": "get/set"
+        },
+        {
+          "name": "ExcludeFromGlobalSearch",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "Id",
+          "type": "ID",
+          "access": "get"
+        }
+      ],
+      "fields": [
+        {
+          "name": "Graphics",
+          "type": "Gfx"
+        }
+      ]
+    },
+    "Mafi.Core.Entities.Static.Layout.LayoutEntityProto": {
+      "kind": "class",
+      "bases": [
+        "StaticEntityProto",
+        "ILayoutEntityProto",
+        "IStaticEntityProto",
+        "IEntityProto",
+        "IProto",
+        "IProtoWithIcon",
+        "IProtoWithAssets"
+      ],
+      "abstract": true,
+      "methods": [
+        {
+          "name": "OnInitialize",
+          "params": [
+            "ProtosDb protosDb"
+          ]
+        },
+        {
+          "name": "GetAssetsPaths",
+          "params": [
+            "Lyst<string> assetsPaths"
+          ],
+          "virtual": true
+        },
+        {
+          "name": "GetConstructionCost",
+          "returns": "AssetValue",
+          "params": [
+            "TileTransform transform",
+            "TerrainManager terrainManager"
+          ],
+          "virtual": true
+        }
+      ],
+      "properties": [
+        {
+          "name": "Layout",
+          "type": "EntityLayout",
+          "access": "get"
+        },
+        {
+          "name": "Ports",
+          "type": "ImmutableArray<IoPortTemplate>",
+          "access": "get"
+        },
+        {
+          "name": "CannotBeReflected",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "AutoBuildMiniZippers",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "Graphics",
+          "type": "Gfx",
+          "access": "get"
+        },
+        {
+          "name": "IconPath",
+          "type": "string",
+          "access": "get"
+        },
+        {
+          "name": "CanMoveUpDownWhenInvalidPlacement",
+          "type": "bool",
+          "access": "get"
+        }
+      ],
+      "fields": [
+        {
+          "name": "DEFAULT_CONSTR_DUR_PER_PRODUCT",
+          "type": "Duration"
+        },
+        {
+          "name": "BoostCost",
+          "type": "Upoints?"
+        },
+        {
+          "name": "InputPorts",
+          "type": "ImmutableArray<IoPortTemplate>"
+        },
+        {
+          "name": "OutputPorts",
+          "type": "ImmutableArray<IoPortTemplate>"
+        }
+      ]
+    },
+    "Mafi.Core.Factory.Machines.MachineProto": {
+      "kind": "class",
+      "bases": [
+        "LayoutEntityProto",
+        "IProtoWithUpgrade",
+        "IProtoWithTiers",
+        "IProtoWithIcon",
+        "IProto",
+        "IProtoWithPowerConsumption",
+        "IProtoWithComputingConsumption",
+        "IProtoWithRecipes",
+        "IProtoWithAnimation"
+      ],
+      "methods": [
+        {
+          "name": "AddRecipe",
+          "params": [
+            "RecipeProto recipe"
+          ]
+        },
+        {
+          "name": "GetAssetsPaths",
+          "params": [
+            "Lyst<string> assetsPaths"
+          ]
+        }
+      ],
+      "properties": [
+        {
+          "name": "EntityType",
+          "type": "Type",
+          "access": "get"
+        },
+        {
+          "name": "ElectricityConsumed",
+          "type": "Electricity",
+          "access": "get"
+        },
+        {
+          "name": "ComputingConsumed",
+          "type": "Computing",
+          "access": "get"
+        },
+        {
+          "name": "Recipes",
+          "type": "IIndexable<RecipeProto>",
+          "access": "get"
+        },
+        {
+          "name": "Upgrade",
+          "type": "UpgradeData",
+          "access": "get"
+        },
+        {
+          "name": "TierData",
+          "type": "ITierData",
+          "access": "get"
+        },
+        {
+          "name": "IsWasteDisposal",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "UseAllRecipesAtStartOrAfterUnlock",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "AnimationParams",
+          "type": "ImmutableArray<AnimationParams>",
+          "access": "get"
+        },
+        {
+          "name": "Id",
+          "type": "ID",
+          "access": "get"
+        }
+      ],
+      "fields": [
+        {
+          "name": "recipe",
+          "type": "RecipeProto"
+        },
+        {
+          "name": "recipeInputProducts",
+          "type": "ProductProto"
+        },
+        {
+          "name": "recipeOutputProducts",
+          "type": "ProductProto"
+        },
+        {
+          "name": "_003C_003E9__4",
+          "type": "Func<ProductProto, bool>"
+        },
+        {
+          "name": "_003C_003E9__6",
+          "type": "Func<ProductProto, bool>"
+        },
+        {
+          "name": "BOOST_COST",
+          "type": "Upoints"
+        },
+        {
+          "name": "ConsumedPowerPerTick",
+          "type": "Electricity"
+        },
+        {
+          "name": "BuffersMultiplier",
+          "type": "int?"
+        },
+        {
+          "name": "Graphics",
+          "type": "Gfx"
+        },
+        {
+          "name": "EmissionWhenRunning",
+          "type": "int?"
+        },
+        {
+          "name": "DisableLogisticsByDefault",
+          "type": "bool"
+        }
+      ]
+    },
+    "Mafi.Core.Buildings.Storages.StorageProto": {
+      "kind": "class",
+      "bases": [
+        "StorageBaseProto",
+        "IProtoWithUpgrade",
+        "IProtoWithTiers",
+        "IProtoWithIcon",
+        "IProto",
+        "IProtoWithThroughputForUi",
+        "IStaticEntityProto",
+        "IEntityProto",
+        "IProtoWithStorableProducts"
+      ],
+      "methods": [
+        {
+          "name": "IsProductSupported",
+          "returns": "bool",
+          "params": [
+            "ProductProto product"
+          ]
+        },
+        {
+          "name": "OnInitialize",
+          "params": [
+            "ProtosDb protosDb"
+          ]
+        }
+      ],
+      "properties": [
+        {
+          "name": "EntityType",
+          "type": "Type",
+          "access": "get"
+        },
+        {
+          "name": "StorableProducts",
+          "type": "Mafi.Collections.IReadOnlySet<ProductProto>",
+          "access": "get/set"
+        },
+        {
+          "name": "Upgrade",
+          "type": "UpgradeData",
+          "access": "get"
+        },
+        {
+          "name": "TierData",
+          "type": "ITierData",
+          "access": "get"
+        },
+        {
+          "name": "ProductType",
+          "type": "ProductType?",
+          "access": "get"
+        },
+        {
+          "name": "ThroughputPerTick",
+          "type": "PartialQuantity",
+          "access": "get"
+        }
+      ],
+      "fields": [
+        {
+          "name": "PowerConsumedForProductsExchange",
+          "type": "Electricity"
+        }
+      ]
+    },
+    "Mafi.Core.Buildings.Farms.FarmProto": {
+      "kind": "class",
+      "bases": [
+        "LayoutEntityProto",
+        "IProtoWithUpgrade",
+        "IProtoWithTiers",
+        "IProtoWithIcon",
+        "IProto",
+        "IProtoWithUiRecipes"
+      ],
+      "methods": [
+        {
+          "name": "OnInitialize",
+          "params": [
+            "ProtosDb protosDb"
+          ]
+        }
+      ],
+      "properties": [
+        {
+          "name": "EntityType",
+          "type": "Type",
+          "access": "get"
+        },
+        {
+          "name": "Upgrade",
+          "type": "UpgradeData",
+          "access": "get"
+        },
+        {
+          "name": "TierData",
+          "type": "ITierData",
+          "access": "get"
+        },
+        {
+          "name": "Recipes",
+          "type": "IIndexable<IRecipeForUi>",
+          "access": "get/set"
+        }
+      ],
+      "fields": [
+        {
+          "name": "WaterCollectedPerDay",
+          "type": "PartialProductQuantity"
+        },
+        {
+          "name": "FertilityReplenishPerDay",
+          "type": "Percent"
+        },
+        {
+          "name": "YieldMultiplier",
+          "type": "Percent"
+        },
+        {
+          "name": "DemandsMultiplier",
+          "type": "Percent"
+        },
+        {
+          "name": "HasIrrigationAndFertilizerSupport",
+          "type": "bool"
+        },
+        {
+          "name": "IsGreenhouse",
+          "type": "bool"
+        },
+        {
+          "name": "WaterEvaporationPerDay",
+          "type": "PartialQuantity"
+        },
+        {
+          "name": "Graphics",
+          "type": "Gfx"
+        }
+      ]
+    }
+  },
+  "products_and_recipes": {
+    "_about": "Products are what factories produce and consume. Recipes define input→output transformations. ProductBuffers store quantities. Products flow between entities via IoPort connections.",
+    "Mafi.Core.Products.ProductProto": {
+      "kind": "class",
+      "bases": [
+        "Proto",
+        "IProtoWithIconAndName",
+        "IProtoWithIcon",
+        "IProto",
+        "IProtoWithSlimID<ProductSlimId>",
+        "IEquatable<ProductProto>",
+        "IProtoWithAssets"
+      ],
+      "methods": [
+        {
+          "name": "OnInitialize",
+          "params": [
+            "ProtosDb protosDb"
+          ]
+        },
+        {
+          "name": "GetAssetsPaths",
+          "params": [
+            "Lyst<string> assetsPaths"
+          ],
+          "virtual": true
+        }
+      ],
+      "properties": [
+        {
+          "name": "QuantityFormatter",
+          "type": "QuantityFormatter",
+          "access": "get"
+        },
+        {
+          "name": "Graphics",
+          "type": "Gfx",
+          "access": "get"
+        },
+        {
+          "name": "IconPath",
+          "type": "string",
+          "access": "get"
+        },
+        {
+          "name": "Type",
+          "type": "ProductType",
+          "access": "get"
+        },
+        {
+          "name": "CanBeLoadedOnTruck",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "CanBeLoadedOnTrain",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "TrackSourceProducts",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "SlimId",
+          "type": "ProductSlimId",
+          "access": "get"
+        },
+        {
+          "name": "DoNotNormalize",
+          "type": "bool",
+          "access": "get/set"
+        },
+        {
+          "name": "DumpableProduct",
+          "type": "Option<LooseProductProto>",
+          "access": "get/set"
+        },
+        {
+          "name": "SourceProduct",
+          "type": "PartialProductQuantity",
+          "access": "get/set"
+        },
+        {
+          "name": "Id",
+          "type": "ID",
+          "access": "get"
+        }
+      ],
+      "fields": [
+        {
+          "name": "PHANTOM_PRODUCT_ID",
+          "type": "ID"
+        },
+        {
+          "name": "Phantom",
+          "type": "ProductProto"
+        },
+        {
+          "name": "MaxQuantityPerTransportedProduct",
+          "type": "Quantity"
+        },
+        {
+          "name": "IsStorable",
+          "type": "bool"
+        },
+        {
+          "name": "Radioactivity",
+          "type": "int"
+        },
+        {
+          "name": "PinToHomeScreenByDefault",
+          "type": "bool"
+        },
+        {
+          "name": "IsExcludedFromStats",
+          "type": "bool"
+        },
+        {
+          "name": "CanBeDiscarded",
+          "type": "bool"
+        },
+        {
+          "name": "CanBeDestroyedInShipyard",
+          "type": "bool"
+        },
+        {
+          "name": "IsWaste",
+          "type": "bool"
+        },
+        {
+          "name": "IsRecyclable",
+          "type": "bool"
+        }
+      ]
+    },
+    "Mafi.Core.Factory.Recipes.RecipeProto": {
+      "kind": "class",
+      "bases": [
+        "Proto",
+        "IRecipeForUi"
+      ],
+      "properties": [
+        {
+          "name": "AllUserVisibleInputs",
+          "type": "ImmutableArray<RecipeInput>",
+          "access": "get"
+        },
+        {
+          "name": "AllUserVisibleOutputs",
+          "type": "ImmutableArray<RecipeOutput>",
+          "access": "get"
+        },
+        {
+          "name": "Duration",
+          "type": "Duration",
+          "access": "get"
+        },
+        {
+          "name": "Id",
+          "type": "ID",
+          "access": "get"
+        }
+      ],
+      "fields": [
+        {
+          "name": "AllInputs",
+          "type": "ImmutableArray<RecipeInput>"
+        },
+        {
+          "name": "AllOutputs",
+          "type": "ImmutableArray<RecipeOutput>"
+        },
+        {
+          "name": "OutputsAtEnd",
+          "type": "ImmutableArray<RecipeOutput>"
+        },
+        {
+          "name": "OutputsAtStart",
+          "type": "ImmutableArray<RecipeOutput>"
+        },
+        {
+          "name": "MinUtilization",
+          "type": "Percent"
+        },
+        {
+          "name": "QuantitiesGcd",
+          "type": "int"
+        },
+        {
+          "name": "ProductsDestroyReason",
+          "type": "DestroyReason"
+        },
+        {
+          "name": "DisableSourceProductsConversionLoss",
+          "type": "bool"
+        },
+        {
+          "name": "PowerMultiplier",
+          "type": "Percent"
+        }
+      ]
+    },
+    "Mafi.Core.Entities.Static.IProductBuffer": {
+      "kind": "interface",
+      "bases": [
+        "IProductBufferReadOnly"
+      ],
+      "methods": [
+        {
+          "name": "StoreAsMuchAs",
+          "returns": "Quantity",
+          "params": [
+            "Quantity quantity"
+          ]
+        },
+        {
+          "name": "RemoveAsMuchAs",
+          "returns": "Quantity",
+          "params": [
+            "Quantity maxQuantity"
+          ]
+        }
+      ]
+    },
+    "Mafi.Core.Entities.Static.IProductBufferReadOnly": {
+      "kind": "interface",
+      "properties": [
+        {
+          "name": "Product",
+          "type": "ProductProto",
+          "access": "get"
+        },
+        {
+          "name": "UsableCapacity",
+          "type": "Quantity",
+          "access": "get"
+        },
+        {
+          "name": "Capacity",
+          "type": "Quantity",
+          "access": "get"
+        },
+        {
+          "name": "Quantity",
+          "type": "Quantity",
+          "access": "get"
+        }
+      ]
+    },
+    "Mafi.Core.Entities.Static.ProductBuffer": {
+      "kind": "class",
+      "bases": [
+        "IProductBuffer",
+        "IProductBufferReadOnly"
+      ],
+      "methods": [
+        {
+          "name": "CanStore",
+          "returns": "bool",
+          "params": [
+            "ProductQuantity productQuantity"
+          ]
+        },
+        {
+          "name": "CanStore",
+          "returns": "bool",
+          "params": [
+            "Quantity quantity"
+          ]
+        },
+        {
+          "name": "StoreAsMuchAs",
+          "returns": "Quantity",
+          "params": [
+            "Quantity quantity"
+          ]
+        },
+        {
+          "name": "StoreAsMuchAs_DoNotReport",
+          "returns": "Quantity",
+          "params": [
+            "Quantity quantity"
+          ]
+        },
+        {
+          "name": "StoreAsMuchAs",
+          "returns": "Quantity",
+          "params": [
+            "ProductQuantity productQuantity"
+          ]
+        },
+        {
+          "name": "StoreAllIgnoreCapacity",
+          "params": [
+            "Quantity quantity"
+          ]
+        },
+        {
+          "name": "IncreaseCapacityTo",
+          "params": [
+            "Quantity newCapacity"
+          ]
+        },
+        {
+          "name": "ForceNewCapacityTo",
+          "params": [
+            "Quantity newCapacity"
+          ]
+        },
+        {
+          "name": "SetCapacity",
+          "params": [
+            "Quantity capacity"
+          ]
+        },
+        {
+          "name": "SetCapacityAsLessAs",
+          "params": [
+            "Quantity capacity"
+          ]
+        },
+        {
+          "name": "RemoveAndReduceCapacity",
+          "params": [
+            "Quantity quantity"
+          ]
+        },
+        {
+          "name": "CanRemove",
+          "returns": "bool",
+          "params": [
+            "Quantity quantity"
+          ]
+        },
+        {
+          "name": "RemoveAsMuchAs",
+          "returns": "Quantity",
+          "params": [
+            "Quantity maxQuantity"
+          ]
+        },
+        {
+          "name": "RemoveAsMuchAs_DoNotReport",
+          "returns": "Quantity",
+          "params": [
+            "Quantity maxQuantity"
+          ]
+        },
+        {
+          "name": "RemoveAll",
+          "returns": "Quantity"
+        },
+        {
+          "_note": "... and 6 more methods (see full reference)"
+        }
+      ],
+      "properties": [
+        {
+          "name": "IsFull",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsNotFull",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsEmpty",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsNotEmpty",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "Quantity",
+          "type": "Quantity",
+          "access": "get/set"
+        },
+        {
+          "name": "ProductQuantity",
+          "type": "ProductQuantity",
+          "access": "get"
+        },
+        {
+          "name": "Capacity",
+          "type": "Quantity",
+          "access": "get/set"
+        },
+        {
+          "name": "Product",
+          "type": "ProductProto",
+          "access": "get/set"
+        },
+        {
+          "name": "UsableCapacity",
+          "type": "Quantity",
+          "access": "get"
+        },
+        {
+          "name": "IsDestroyed",
+          "type": "bool",
+          "access": "get/set"
+        }
+      ]
+    },
+    "Mafi.Core.Products.ProductsManager": {
+      "kind": "class",
+      "bases": [
+        "IProductsManager"
+      ],
+      "sealed": true,
+      "methods": [
+        {
+          "name": "ReportProductsTransformation",
+          "params": [
+            "IIndexable<ProductQuantity> inputs",
+            "IIndexable<ProductQuantity> outputs",
+            "DestroyReason destroyReason",
+            "CreateReason createReason",
+            "bool disableSourceProductsConversionLoss"
+          ]
+        },
+        {
+          "name": "ProductCreated",
+          "params": [
+            "ProductProto product",
+            "Quantity quantity",
+            "IIndexable<ProductQuantity> sources",
+            "CreateReason reason"
+          ]
+        },
+        {
+          "name": "DestroyProductReturnRemovedSourceProducts",
+          "params": [
+            "ProductProto product",
+            "Quantity quantity",
+            "DestroyReason reason",
+            "Lyst<KeyValuePair<ProductProto, PartialQuantityLarge>> result"
+          ]
+        },
+        {
+          "name": "GetStatsFor",
+          "returns": "ProductStats",
+          "params": [
+            "ProductProto proto"
+          ]
+        },
+        {
+          "name": "ProductCreated",
+          "params": [
+            "ProductProto product",
+            "Quantity quantity",
+            "CreateReason reason"
+          ]
+        },
+        {
+          "name": "ProductDestroyed",
+          "params": [
+            "ProductProto product",
+            "Quantity quantity",
+            "DestroyReason reason"
+          ]
+        },
+        {
+          "name": "ProductDestroyed",
+          "params": [
+            "ProductSlimId slimId",
+            "Quantity quantity",
+            "DestroyReason reason"
+          ]
+        },
+        {
+          "name": "ReportStorageCapacityChange",
+          "params": [
+            "ProductProto product",
+            "Quantity capacityChange"
+          ]
+        },
+        {
+          "name": "CanBeCleared",
+          "returns": "bool",
+          "params": [
+            "ProductProto product"
+          ]
+        },
+        {
+          "name": "ClearProduct",
+          "params": [
+            "ProductProto product",
+            "Quantity quantity"
+          ]
+        },
+        {
+          "name": "ClearProductNoChecks",
+          "params": [
+            "ProductProto product",
+            "Quantity quantity"
+          ]
+        }
+      ],
+      "properties": [
+        {
+          "name": "AssetManager",
+          "type": "IAssetTransactionManager",
+          "access": "get"
+        },
+        {
+          "name": "ProductStats",
+          "type": "ImmutableArray<ProductStats>",
+          "access": "get/set"
+        },
+        {
+          "name": "SlimIdManager",
+          "type": "ProductsSlimIdManager",
+          "access": "get/set"
+        },
+        {
+          "name": "RecyclingRatio",
+          "type": "Percent",
+          "access": "get"
+        }
+      ]
+    }
+  },
+  "port_system": {
+    "_about": "IoPort is the physical connection point on entities for product transfer. Ports have a type (Input/Output), direction, shape, and optional product filter.",
+    "Mafi.Core.Ports.Io.IoPort": {
+      "kind": "class",
+      "bases": [
+        "IEquatable<IoPort>",
+        "IIsSafeAsHashKey"
+      ],
+      "sealed": true,
+      "methods": [
+        {
+          "name": "CreateFor",
+          "returns": "IoPort",
+          "params": [
+            "IoPortId id",
+            "T ownerEntity",
+            "EntityLayout layout",
+            "TileTransform transform",
+            "IoPortTemplate template",
+            "int portIndex",
+            "IoPortType? typeOverride"
+          ],
+          "static": true
+        },
+        {
+          "name": "CreateFor",
+          "returns": "IoPort",
+          "params": [
+            "IoPortId id",
+            "T ownerEntity",
+            "IoPortTemplate template",
+            "int portIndex",
+            "IoPortType? typeOverride"
+          ],
+          "static": true
+        },
+        {
+          "name": "CanConnectTo",
+          "returns": "bool",
+          "params": [
+            "IoPort otherPort"
+          ]
+        },
+        {
+          "name": "CanConnectTo",
+          "returns": "bool",
+          "params": [
+            "Tile3i position",
+            "Direction903d direction",
+            "IoPortShapeProto shape",
+            "IoPortType type",
+            "bool otherOwnerIsTransport",
+            "bool otherPortCanOnlyConnectToTransports"
+          ]
+        },
+        {
+          "name": "IsCompatibleWith",
+          "returns": "bool",
+          "params": [
+            "IoPort otherPort"
+          ]
+        },
+        {
+          "name": "IsCompatibleWith",
+          "returns": "bool",
+          "params": [
+            "Tile3i position",
+            "Direction903d direction",
+            "IoPortShapeProto shape",
+            "IoPortType type",
+            "bool otherOwnerIsTransport",
+            "bool otherPortCanOnlyConnectToTransports"
+          ]
+        },
+        {
+          "name": "TryConnect",
+          "returns": "bool",
+          "params": [
+            "IoPort otherPort",
+            "IIoPortsManager mgr"
+          ]
+        },
+        {
+          "name": "Disconnect",
+          "params": [
+            "IIoPortsManager mgr"
+          ]
+        },
+        {
+          "name": "GetMaxThroughputPerTick",
+          "returns": "PartialQuantity"
+        }
+      ],
+      "properties": [
+        {
+          "name": "Position",
+          "type": "Tile3i",
+          "access": "get/set"
+        },
+        {
+          "name": "Direction",
+          "type": "Direction903d",
+          "access": "get/set"
+        },
+        {
+          "name": "ShapePrototype",
+          "type": "IoPortShapeProto",
+          "access": "get"
+        },
+        {
+          "name": "Type",
+          "type": "IoPortType",
+          "access": "get"
+        },
+        {
+          "name": "Name",
+          "type": "char",
+          "access": "get"
+        },
+        {
+          "name": "ConnectedPort",
+          "type": "Option<IoPort>",
+          "access": "get/set"
+        },
+        {
+          "name": "IsDestroyed",
+          "type": "bool",
+          "access": "get/set"
+        },
+        {
+          "name": "IsConnected",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsNotConnected",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsEndPort",
+          "type": "bool",
+          "access": "get/set"
+        },
+        {
+          "name": "ExpectedConnectedPortCoord",
+          "type": "Tile3i",
+          "access": "get"
+        },
+        {
+          "name": "ExpectedConnectedPortDirection",
+          "type": "Direction903d",
+          "access": "get"
+        }
+      ]
+    }
+  },
+  "managers": {
+    "_about": "Singleton services controlling major game subsystems. Use them to find entities, query state, and interact with systems. Accessed via dependency injection in C# mods.",
+    "Mafi.Core.Entities.EntitiesManager": {
+      "kind": "class",
+      "bases": [
+        "IEntitiesManager",
+        "IEntitiesManagerInternal"
+      ],
+      "sealed": true,
+      "methods": [
+        {
+          "name": "TryGetEntityInvalidReason",
+          "returns": "bool",
+          "params": [
+            "IEntity entity",
+            "EntityValidationFailData result"
+          ]
+        },
+        {
+          "name": "IsEntityInvalid",
+          "returns": "bool",
+          "params": [
+            "EntityId entityId"
+          ]
+        },
+        {
+          "name": "HasEntity",
+          "returns": "bool",
+          "params": [
+            "IEntity entity"
+          ]
+        },
+        {
+          "name": "GetEntity",
+          "returns": "Option<IEntity>",
+          "params": [
+            "EntityId id"
+          ]
+        },
+        {
+          "name": "GetEntity",
+          "returns": "Option<T>",
+          "params": [
+            "EntityId id"
+          ]
+        },
+        {
+          "name": "TryGetEntity",
+          "returns": "bool",
+          "params": [
+            "EntityId id",
+            "T entity"
+          ]
+        },
+        {
+          "name": "GetAllEntitiesOfType",
+          "returns": "IEnumerable<T>"
+        },
+        {
+          "name": "GetAllEntitiesOfType",
+          "returns": "IEnumerable<T>",
+          "params": [
+            "Predicate<T> predicate"
+          ]
+        },
+        {
+          "name": "GetFirstEntityOfType",
+          "returns": "Option<T>"
+        },
+        {
+          "name": "GetFirstEntityOfType",
+          "returns": "Option<T>",
+          "params": [
+            "Predicate<T> predicate"
+          ]
+        },
+        {
+          "name": "GetCountOf",
+          "returns": "int",
+          "params": [
+            "Predicate<T> predicate"
+          ]
+        },
+        {
+          "name": "GetEntityOrLog",
+          "returns": "Option<T>",
+          "params": [
+            "EntityId id"
+          ]
+        },
+        {
+          "name": "FindEntity",
+          "returns": "Option<T>",
+          "params": [
+            "Func<T, bool> predicate"
+          ]
+        },
+        {
+          "name": "FindClosestEntityTo",
+          "returns": "Option<T>",
+          "params": [
+            "Tile2f center"
+          ]
+        },
+        {
+          "name": "CanAdd",
+          "returns": "EntityValidationResult",
+          "params": [
+            "IEntityAddRequest addRequest",
+            "bool forceRunAllValidators",
+            "Lyst<IEntityPreAddValidator> preAddValidators"
+          ]
+        },
+        {
+          "name": "TryAddEntity",
+          "returns": "EntityValidationResult",
+          "params": [
+            "IEntity entity",
+            "EntityAddReason reasonToAdd",
+            "bool allowValidationSuppression"
+          ]
+        },
+        {
+          "name": "AddEntityNoChecks",
+          "params": [
+            "IEntity entity",
+            "EntityAddReason reasonToAdd"
+          ]
+        },
+        {
+          "name": "CanRemoveEntity",
+          "returns": "EntityValidationResult",
+          "params": [
+            "IEntity entity",
+            "EntityRemoveReason reasonToRemove"
+          ]
+        },
+        {
+          "name": "TryRemoveEntity",
+          "returns": "EntityValidationResult",
+          "params": [
+            "IEntity entity",
+            "EntityRemoveReason reasonToRemove"
+          ]
+        },
+        {
+          "name": "RemoveEntityNoChecks",
+          "params": [
+            "IEntity entity",
+            "EntityRemoveReason reasonToRemove"
+          ]
+        },
+        {
+          "_note": "... and 10 more methods (see full reference)"
+        }
+      ],
+      "properties": [
+        {
+          "name": "EntityAdded",
+          "type": "IEvent<IEntity>",
+          "access": "get"
+        },
+        {
+          "name": "EntityAddedFull",
+          "type": "IEvent<IEntity, EntityAddReason>",
+          "access": "get"
+        },
+        {
+          "name": "StaticEntityAdded",
+          "type": "IEvent<IStaticEntity>",
+          "access": "get"
+        },
+        {
+          "name": "EntityNoLongerInvalid",
+          "type": "IEvent<IEntity, InvalidEntityFlags>",
+          "access": "get"
+        },
+        {
+          "name": "EntityRemoved",
+          "type": "IEvent<IEntity>",
+          "access": "get"
+        },
+        {
+          "name": "EntityRemovedFull",
+          "type": "IEvent<IEntity, EntityRemoveReason>",
+          "access": "get"
+        },
+        {
+          "name": "StaticEntityRemoved",
+          "type": "IEvent<IStaticEntity>",
+          "access": "get"
+        },
+        {
+          "name": "EntityPauseStateChanged",
+          "type": "IEvent<IEntity, bool>",
+          "access": "get"
+        },
+        {
+          "name": "EntityEnabledChanged",
+          "type": "IEvent<IEntity, bool>",
+          "access": "get"
+        },
+        {
+          "name": "OnUpgradeToBePerformed",
+          "type": "IEvent<IUpgradableEntity>",
+          "access": "get"
+        },
+        {
+          "name": "OnUpgradeJustPerformed",
+          "type": "IEvent<IUpgradableEntity, IEntityProto>",
+          "access": "get"
+        },
+        {
+          "name": "OnEntityVisualChanged",
+          "type": "IEventNonSaveable<IEntity>",
+          "access": "get"
+        },
+        {
+          "name": "Entities",
+          "type": "IIndexable<IEntity>",
+          "access": "get"
+        },
+        {
+          "name": "EntitiesCount",
+          "type": "int",
+          "access": "get"
+        }
+      ]
+    },
+    "Mafi.Core.Entities.Static.ConstructionManager": {
+      "kind": "class",
+      "bases": [
+        "IConstructionManager",
+        "ICommandProcessor<FinishBuildOfStaticEntityCmd>",
+        "IAction<FinishBuildOfStaticEntityCmd>",
+        "ICommandProcessor<SetConstructionPriorityCmd>",
+        "IAction<SetConstructionPriorityCmd>",
+        "ICommandProcessor<SetConstructionPausedCmd>",
+        "IAction<SetConstructionPausedCmd>"
+      ],
+      "methods": [
+        {
+          "name": "GetSellValue",
+          "returns": "AssetValue",
+          "params": [
+            "AssetValue originalValue"
+          ]
+        },
+        {
+          "name": "Initialize",
+          "params": [
+            "IStaticEntity staticEntity"
+          ]
+        },
+        {
+          "name": "ResetConstructionAnimationState",
+          "params": [
+            "IStaticEntity entity"
+          ]
+        },
+        {
+          "name": "IncreaseDeconstructionRatio",
+          "params": [
+            "Percent increase"
+          ]
+        },
+        {
+          "name": "StartConstruction",
+          "params": [
+            "IStaticEntity staticEntity",
+            "AssetValue? productsToAdd",
+            "bool? constructionPauseOverride"
+          ]
+        },
+        {
+          "name": "MarkConstructed",
+          "params": [
+            "IStaticEntity staticEntity",
+            "bool disableTerrainDisruption",
+            "bool doNotAdjustTerrainHeight"
+          ]
+        },
+        {
+          "name": "MarkDeconstructed",
+          "params": [
+            "IStaticEntity staticEntity",
+            "bool disableTerrainDisruption",
+            "bool doNotRecoverTerrainHeight",
+            "EntityRemoveReason entityRemoveReason"
+          ]
+        },
+        {
+          "name": "MarkForPendingDeconstruction",
+          "params": [
+            "IStaticEntity staticEntity"
+          ]
+        },
+        {
+          "name": "StartDeconstruction",
+          "params": [
+            "IStaticEntity staticEntity",
+            "bool doNotCreateProducts",
+            "EntityRemoveReason entityRemoveReason",
+            "bool createEmptyBuffersWithCapacity"
+          ]
+        },
+        {
+          "name": "FillConstructionBuffersWith",
+          "returns": "AssetValue",
+          "params": [
+            "IStaticEntity staticEntity",
+            "AssetValue value",
+            "Percent? targetProgress"
+          ]
+        },
+        {
+          "name": "EmptyConstructionBuffers",
+          "returns": "AssetValue",
+          "params": [
+            "IStaticEntity staticEntity",
+            "Percent? targetProgress"
+          ]
+        },
+        {
+          "name": "GetConstructionProgress",
+          "returns": "Option<IEntityConstructionProgress>",
+          "params": [
+            "IStaticEntity staticEntity"
+          ]
+        },
+        {
+          "name": "CancelConstructionAndReturnBuffers",
+          "returns": "AssetValue",
+          "params": [
+            "IStaticEntity staticEntity"
+          ]
+        },
+        {
+          "name": "ReplaceEntityUnderConstruction",
+          "returns": "bool",
+          "params": [
+            "IUpgradableEntity entity",
+            "IProtoWithUpgrade newProto",
+            "Option<EntityConfigData> configData"
+          ]
+        },
+        {
+          "name": "GetDeconstructionValueFor",
+          "returns": "AssetValue",
+          "params": [
+            "IStaticEntity staticEntity"
+          ]
+        },
+        {
+          "name": "GetConstructionBuffers",
+          "returns": "ImmutableArray<IProductBufferReadOnly>",
+          "params": [
+            "IStaticEntity staticEntity"
+          ]
+        },
+        {
+          "name": "GetAllPausedConstructions",
+          "returns": "ImmutableArray<IStaticEntity>"
+        },
+        {
+          "name": "TryPerformQuickDeliveryOrRemoval",
+          "returns": "bool",
+          "params": [
+            "EntityId entityId"
+          ]
+        },
+        {
+          "name": "TryPerformQuickDeliveryOrRemoval",
+          "returns": "bool",
+          "params": [
+            "IStaticEntity entity",
+            "bool payWithUnity"
+          ]
+        },
+        {
+          "name": "TrySetPaused",
+          "params": [
+            "IStaticEntity entity"
+          ]
+        },
+        {
+          "_note": "... and 5 more methods (see full reference)"
+        }
+      ],
+      "properties": [
+        {
+          "name": "DeconstructionRatio",
+          "type": "Percent",
+          "access": "get"
+        },
+        {
+          "name": "EntityConstructed",
+          "type": "IEvent<IStaticEntity>",
+          "access": "get"
+        },
+        {
+          "name": "EntityPauseStateChanged",
+          "type": "IEvent<IStaticEntity, bool>",
+          "access": "get"
+        },
+        {
+          "name": "OnResetConstructionAnimationState",
+          "type": "IEvent<IStaticEntity>",
+          "access": "get"
+        },
+        {
+          "name": "EntityConstructionNearlyFinished",
+          "type": "IEvent<IStaticEntity>",
+          "access": "get"
+        },
+        {
+          "name": "EntityStartedDeconstruction",
+          "type": "IEvent<IStaticEntity>",
+          "access": "get"
+        },
+        {
+          "name": "EntityConstructionStateChanged",
+          "type": "IEvent<IStaticEntity, ConstructionState>",
+          "access": "get"
+        },
+        {
+          "name": "IsInstaBuildEnabled",
+          "type": "bool",
+          "access": "get"
+        }
+      ]
+    },
+    "Mafi.Core.Maintenance.MaintenanceManager": {
+      "kind": "class",
+      "bases": [
+        "IVirtualBufferProvider",
+        "ICommandProcessor<QuickRepairEntityCmd>",
+        "IAction<QuickRepairEntityCmd>"
+      ],
+      "methods": [
+        {
+          "name": "GetNewEntityWontBreakPeriod",
+          "returns": "Duration",
+          "params": [
+            "EntityProto entity"
+          ]
+        },
+        {
+          "name": "GetQuickRepairCost",
+          "returns": "Upoints?",
+          "params": [
+            "VirtualProductProto product",
+            "PartialQuantity missingPointsToFull"
+          ]
+        },
+        {
+          "name": "GetBuffer",
+          "returns": "Option<IProductBuffer>",
+          "params": [
+            "ProductProto product",
+            "Option<IEntity> entity"
+          ]
+        },
+        {
+          "name": "ApplyExtraMaintenanceCost",
+          "params": [
+            "EntityMaintenanceProvider provider",
+            "PartialQuantity cost"
+          ]
+        },
+        {
+          "name": "ApplyExtraMaintenanceCost",
+          "params": [
+            "EntityMaintenanceProvider provider",
+            "Percent mult"
+          ]
+        },
+        {
+          "name": "AddNewEntityHandler",
+          "returns": "MaintenanceStatus",
+          "params": [
+            "EntityMaintenanceProvider handler",
+            "Percent? percentMaintained"
+          ]
+        },
+        {
+          "name": "RemoveEntityHandler",
+          "params": [
+            "EntityMaintenanceProvider handler"
+          ]
+        },
+        {
+          "name": "TryRemoveEntityHandler",
+          "returns": "bool",
+          "params": [
+            "EntityMaintenanceProvider handler"
+          ]
+        },
+        {
+          "name": "UpdatePriorityFor",
+          "params": [
+            "EntityMaintenanceProvider handler"
+          ]
+        },
+        {
+          "name": "Cheat_IgnoreMissingMaintenance",
+          "params": [
+            "bool ignore"
+          ]
+        },
+        {
+          "name": "Cheat_FillAllMaintenanceBuffers"
+        },
+        {
+          "name": "Cheat_EmptyAllMaintenanceBuffers"
+        },
+        {
+          "name": "Invoke",
+          "params": [
+            "QuickRepairEntityCmd cmd"
+          ]
+        },
+        {
+          "name": "ReportUpgradeDone",
+          "params": [
+            "MaintenanceDepot depot",
+            "MaintenanceDepotProto oldProto"
+          ]
+        },
+        {
+          "name": "GetConsumptionStatsPerProto",
+          "returns": "IEnumerable<ConsumptionPerProto>",
+          "params": [
+            "ProductProto product"
+          ]
+        },
+        {
+          "name": "GetCurrentMaintenanceFor",
+          "returns": "PartialQuantity",
+          "params": [
+            "IMaintainedEntity entity"
+          ]
+        },
+        {
+          "name": "SerializeData",
+          "params": [
+            "BlobWriter writer"
+          ],
+          "virtual": true
+        },
+        {
+          "name": "DeserializeData",
+          "params": [
+            "BlobReader reader"
+          ],
+          "virtual": true
+        }
+      ],
+      "properties": [
+        {
+          "name": "NotEnoughMaintenanceThisMonth",
+          "type": "IEvent<VirtualProductProto>",
+          "access": "get"
+        },
+        {
+          "name": "ProvidedProducts",
+          "type": "ImmutableArray<ProductProto>",
+          "access": "get/set"
+        },
+        {
+          "name": "CanSlowDownIfBroken",
+          "type": "bool",
+          "access": "get/set"
+        },
+        {
+          "name": "ConsumptionMultiplier",
+          "type": "Percent",
+          "access": "get"
+        },
+        {
+          "name": "MaintenanceBuffers",
+          "type": "IEnumerable<IMaintenanceBufferReadonly>",
+          "access": "get"
+        },
+        {
+          "name": "IgnoreMissingMaintenance",
+          "type": "bool",
+          "access": "get"
+        }
+      ]
+    },
+    "Mafi.Core.Factory.ElectricPower.ElectricityManager": {
+      "kind": "class",
+      "bases": [
+        "IElectricityManager",
+        "IElectricityGeneratorRegistratorFactory",
+        "IEntityObserver",
+        "ICommandProcessor<SetElectricityGenerationPriorityCmd>",
+        "IAction<SetElectricityGenerationPriorityCmd>",
+        "ICommandProcessor<SetIsElectricitySurplusGeneratorCmd>",
+        "IAction<SetIsElectricitySurplusGeneratorCmd>",
+        "ICommandProcessor<SetIsElectricitySurplusConsumerCmd>",
+        "IAction<SetIsElectricitySurplusConsumerCmd>"
+      ],
+      "sealed": true,
+      "methods": [
+        {
+          "name": "Cheat_AddFreeElectricityPerTick",
+          "params": [
+            "Electricity e"
+          ]
+        },
+        {
+          "name": "Cheat_ClearFreeElectricityPerTick"
+        },
+        {
+          "name": "AddConsumer",
+          "params": [
+            "IElectricityConsumerInternal consumer"
+          ]
+        },
+        {
+          "name": "RemoveConsumer",
+          "params": [
+            "IElectricityConsumerInternal consumer"
+          ]
+        },
+        {
+          "name": "DiscardAllElectricity"
+        },
+        {
+          "name": "CreateAndRegisterFor",
+          "returns": "IElectricityGeneratorRegistrator",
+          "params": [
+            "IElectricityGeneratingEntity entity",
+            "int generationPriority"
+          ]
+        },
+        {
+          "name": "CreateAndRegisterFor",
+          "params": [
+            "IElectricityGeneratingEntityGrouped generator",
+            "int generationPriority",
+            "bool isSurplusGenerator"
+          ]
+        },
+        {
+          "name": "Invoke",
+          "params": [
+            "SetElectricityGenerationPriorityCmd cmd"
+          ]
+        },
+        {
+          "name": "SetGenerationPriorityFor",
+          "params": [
+            "IEntity entity",
+            "int priority"
+          ]
+        },
+        {
+          "name": "Invoke",
+          "params": [
+            "SetIsElectricitySurplusGeneratorCmd cmd"
+          ]
+        },
+        {
+          "name": "SetIsSurplusGenerator",
+          "params": [
+            "IElectricityGeneratingEntity entity",
+            "bool isSurplusGenerator"
+          ]
+        },
+        {
+          "name": "Invoke",
+          "params": [
+            "SetIsElectricitySurplusConsumerCmd cmd"
+          ]
+        },
+        {
+          "name": "SetIsSurplusConsumer",
+          "params": [
+            "IElectricityConsumingEntity consumer",
+            "bool isSurplusConsumer"
+          ]
+        },
+        {
+          "name": "GetConsumptionStatsPerProto",
+          "returns": "IEnumerable<ConsumptionPerProto>"
+        },
+        {
+          "name": "GetProductionStatsPerProto",
+          "returns": "IEnumerable<ProductionPerProto>"
+        }
+      ],
+      "properties": [
+        {
+          "name": "ElectricityProto",
+          "type": "VirtualProductProto",
+          "access": "get/set"
+        },
+        {
+          "name": "MaxGenerationCapacity",
+          "type": "Electricity",
+          "access": "get/set"
+        },
+        {
+          "name": "GenerationCapacityThisTick",
+          "type": "Electricity",
+          "access": "get/set"
+        },
+        {
+          "name": "GeneratedThisTick",
+          "type": "Electricity",
+          "access": "get/set"
+        },
+        {
+          "name": "ConsumedThisTick",
+          "type": "Electricity",
+          "access": "get/set"
+        },
+        {
+          "name": "DemandedThisTick",
+          "type": "Electricity",
+          "access": "get/set"
+        },
+        {
+          "name": "SurplusDemandedThisTick",
+          "type": "Electricity",
+          "access": "get/set"
+        },
+        {
+          "name": "IgnoreMissingPower",
+          "type": "bool",
+          "access": "get/set"
+        },
+        {
+          "name": "WastedElectricityThisTick",
+          "type": "Electricity",
+          "access": "get/set"
+        },
+        {
+          "name": "GeneratorsCount",
+          "type": "int",
+          "access": "get"
+        },
+        {
+          "name": "ConsumersCount",
+          "type": "int",
+          "access": "get"
+        }
+      ]
+    },
+    "Mafi.Core.Research.ResearchManager": {
+      "kind": "class",
+      "methods": [
+        {
+          "name": "GetResearchNode",
+          "returns": "ResearchNode",
+          "params": [
+            "ResearchNodeProto nodeProto"
+          ]
+        },
+        {
+          "name": "TryGetResearchNode",
+          "returns": "bool",
+          "params": [
+            "ResearchNodeProto.ID nodeProtoId",
+            "ResearchNode node"
+          ]
+        },
+        {
+          "name": "TryStartResearch",
+          "returns": "bool",
+          "params": [
+            "ResearchNodeProto nodeProto",
+            "string errorMessage"
+          ]
+        },
+        {
+          "name": "TryEnqueueResearch",
+          "returns": "bool",
+          "params": [
+            "ResearchNodeProto nodeProto"
+          ]
+        },
+        {
+          "name": "TryDequeueResearch",
+          "returns": "bool",
+          "params": [
+            "ResearchNodeProto nodeProto",
+            "bool calledRecursively"
+          ]
+        },
+        {
+          "name": "StopResearch"
+        },
+        {
+          "name": "Cheat_FinishCurrent"
+        },
+        {
+          "name": "ReportResearchStepsDone",
+          "params": [
+            "Fix32 stepsDone"
+          ]
+        },
+        {
+          "name": "OnSomeNodeUnlockedMaybe"
+        },
+        {
+          "name": "LockProtosFromResearchTree",
+          "params": [
+            "Set<Proto> unlockedProtos",
+            "ProtosDb protosDb"
+          ],
+          "static": true
+        },
+        {
+          "name": "SerializeData",
+          "params": [
+            "BlobWriter writer"
+          ],
+          "virtual": true
+        },
+        {
+          "name": "DeserializeData",
+          "params": [
+            "BlobReader reader"
+          ],
+          "virtual": true
+        }
+      ],
+      "properties": [
+        {
+          "name": "AllNodes",
+          "type": "ImmutableArray<ResearchNode>",
+          "access": "get/set"
+        },
+        {
+          "name": "CurrentResearch",
+          "type": "Option<ResearchNode>",
+          "access": "get/set"
+        },
+        {
+          "name": "OptimalSteps",
+          "type": "int",
+          "access": "get/set"
+        },
+        {
+          "name": "HasActiveLab",
+          "type": "bool",
+          "access": "get/set"
+        },
+        {
+          "name": "WasLabEverBuilt",
+          "type": "bool",
+          "access": "get/set"
+        },
+        {
+          "name": "ResearchedNodes",
+          "type": "IIndexable<ResearchNode>",
+          "access": "get"
+        },
+        {
+          "name": "ResearchQueue",
+          "type": "IIndexable<ResearchNode>",
+          "access": "get"
+        }
+      ]
+    },
+    "Mafi.Core.Population.UpointsManager": {
+      "kind": "class",
+      "bases": [
+        "IUpointsManager"
+      ],
+      "methods": [
+        {
+          "name": "AddConsumer",
+          "params": [
+            "UnityConsumer consumer"
+          ]
+        },
+        {
+          "name": "RemoveConsumer",
+          "params": [
+            "UnityConsumer consumer"
+          ]
+        },
+        {
+          "name": "ChangeUnityCap",
+          "params": [
+            "Upoints unityDiff"
+          ]
+        },
+        {
+          "name": "AddInitialUnity",
+          "params": [
+            "Upoints unity"
+          ]
+        },
+        {
+          "name": "GenerateUnity",
+          "params": [
+            "Proto.ID categoryId",
+            "Upoints generated",
+            "Upoints? max",
+            "Upoints? possibleMax",
+            "LocStr? extraTitle"
+          ]
+        },
+        {
+          "name": "ConsumeExactly",
+          "params": [
+            "Proto.ID categoryId",
+            "Upoints unity",
+            "Option<IEntity> consumer"
+          ]
+        },
+        {
+          "name": "ConsumeAsMuchAs",
+          "returns": "Upoints",
+          "params": [
+            "Proto.ID categoryId",
+            "Upoints unity",
+            "Option<IEntity> consumer"
+          ]
+        },
+        {
+          "name": "CanConsume",
+          "returns": "bool",
+          "params": [
+            "Upoints unity"
+          ]
+        },
+        {
+          "name": "TryConsume",
+          "returns": "bool",
+          "params": [
+            "Proto.ID categoryId",
+            "Upoints unity",
+            "Option<IEntity> consumer"
+          ]
+        },
+        {
+          "name": "SerializeData",
+          "params": [
+            "BlobWriter writer"
+          ],
+          "virtual": true
+        },
+        {
+          "name": "DeserializeData",
+          "params": [
+            "BlobReader reader"
+          ],
+          "virtual": true
+        }
+      ],
+      "properties": [
+        {
+          "name": "DiffForLastMonth",
+          "type": "Upoints",
+          "access": "get/set"
+        },
+        {
+          "name": "PossibleDiffForLastMonth",
+          "type": "Upoints",
+          "access": "get/set"
+        },
+        {
+          "name": "DiffForLastMonthWithOneTimeActions",
+          "type": "Upoints",
+          "access": "get/set"
+        },
+        {
+          "name": "Quantity",
+          "type": "Quantity",
+          "access": "get"
+        },
+        {
+          "name": "TotalUnityCap",
+          "type": "Upoints",
+          "access": "get/set"
+        },
+        {
+          "name": "IgnoreMissingUnity",
+          "type": "bool",
+          "access": "get/set"
+        },
+        {
+          "name": "Stats",
+          "type": "UpointsStats",
+          "access": "get/set"
+        },
+        {
+          "name": "QuickActionCostMultiplier",
+          "type": "Percent",
+          "access": "get"
+        }
+      ]
+    },
+    "Mafi.Core.Population.WorkersManager": {
+      "kind": "class",
+      "bases": [
+        "IWorkersManager"
+      ],
+      "methods": [
+        {
+          "name": "Test_HasEntityWithWorkersRequirement",
+          "returns": "bool"
+        },
+        {
+          "name": "WithholdWorkers",
+          "params": [
+            "int numberOfWorkerToWithhold"
+          ]
+        },
+        {
+          "name": "ReturnWithheldWorkers",
+          "params": [
+            "int numberOfWorkerToReturn"
+          ]
+        },
+        {
+          "name": "Cheat_addWorkers",
+          "params": [
+            "int workers"
+          ]
+        },
+        {
+          "name": "CanWork",
+          "returns": "bool",
+          "params": [
+            "IEntityWithWorkers entity",
+            "bool doNotNotify"
+          ]
+        },
+        {
+          "name": "ReturnWorkersVoluntarily",
+          "params": [
+            "IEntityWithWorkers entity"
+          ]
+        },
+        {
+          "name": "GetWorkersStatsPerProto",
+          "returns": "IEnumerable<WorkersStatsPerProto>"
+        },
+        {
+          "name": "SerializeData",
+          "params": [
+            "BlobWriter writer"
+          ],
+          "virtual": true
+        },
+        {
+          "name": "DeserializeData",
+          "params": [
+            "BlobReader reader"
+          ],
+          "virtual": true
+        }
+      ],
+      "properties": [
+        {
+          "name": "AmountOfFreeWorkers",
+          "type": "int",
+          "access": "get"
+        },
+        {
+          "name": "AmountOfFreeWorkersOrMissing",
+          "type": "int",
+          "access": "get"
+        },
+        {
+          "name": "NumberOfWorkersWithheld",
+          "type": "int",
+          "access": "get/set"
+        },
+        {
+          "name": "WorkersAmountChanged",
+          "type": "IEvent<int>",
+          "access": "get"
+        },
+        {
+          "name": "IgnoreMissingWorkers",
+          "type": "bool",
+          "access": "get/set"
+        }
+      ]
+    },
+    "Mafi.Core.Notifications.NotificationsManager": {
+      "kind": "class",
+      "bases": [
+        "INotificationsManager",
+        "ICommandProcessor<NotificationDismissCmd>",
+        "IAction<NotificationDismissCmd>"
+      ],
+      "methods": [
+        {
+          "name": "AddNotification",
+          "returns": "NotificationId",
+          "params": [
+            "NotificationProto proto",
+            "Option<IObjectWithTitle> withTitle",
+            "Option<object> param"
+          ]
+        },
+        {
+          "name": "ClearAllNotificationsWithId",
+          "params": [
+            "NotificationProto.ID notificationId"
+          ]
+        },
+        {
+          "name": "UnsuppressNotification",
+          "params": [
+            "NotificationId notificationId"
+          ]
+        },
+        {
+          "name": "RemoveNotification",
+          "params": [
+            "NotificationId notificationId"
+          ]
+        },
+        {
+          "name": "RemoveAllNotificationFor",
+          "params": [
+            "IObjectWithTitle entity",
+            "NotificationProto notificationProto"
+          ]
+        },
+        {
+          "name": "FetchAllNotifications",
+          "returns": "Set<INotification>"
+        },
+        {
+          "name": "GetFirstActiveNotificationForInspector",
+          "returns": "Option<INotification>",
+          "params": [
+            "IObjectWithTitle entity"
+          ]
+        },
+        {
+          "name": "GetAllActiveNotificationsForInspector",
+          "params": [
+            "IObjectWithTitle entity",
+            "Lyst<INotification> result"
+          ]
+        },
+        {
+          "name": "GetNotificationProto",
+          "returns": "T",
+          "params": [
+            "Proto.ID id"
+          ]
+        },
+        {
+          "name": "Invoke",
+          "params": [
+            "NotificationDismissCmd cmd"
+          ]
+        },
+        {
+          "name": "SerializeData",
+          "params": [
+            "BlobWriter writer"
+          ],
+          "virtual": true
+        },
+        {
+          "name": "DeserializeData",
+          "params": [
+            "BlobReader reader"
+          ],
+          "virtual": true
+        }
+      ]
+    },
+    "Mafi.Core.Terrain.TerrainManager": {
+      "kind": "class",
+      "sealed": true,
+      "methods": [
+        {
+          "name": "GetPhysicsProcessingQueueSize",
+          "returns": "int"
+        },
+        {
+          "name": "GetDisruptionQueueSize",
+          "returns": "int"
+        },
+        {
+          "name": "GetMutableTerrainDataRef",
+          "returns": "ref TerrainData"
+        },
+        {
+          "name": "IsOceanSeed",
+          "returns": "bool",
+          "params": [
+            "Tile2i tile"
+          ]
+        },
+        {
+          "name": "StartTerrainPhysicsSimulationAt",
+          "params": [
+            "Tile2iAndIndex tileAndIndex"
+          ]
+        },
+        {
+          "name": "StopTerrainPhysicsSimulationAt",
+          "params": [
+            "Tile2iAndIndex tileAndIndex"
+          ]
+        },
+        {
+          "name": "GetTileIndex",
+          "returns": "Tile2iIndex",
+          "params": [
+            "int x",
+            "int y"
+          ]
+        },
+        {
+          "name": "GetTileIndex",
+          "returns": "Tile2iIndex",
+          "params": [
+            "Tile2i tile"
+          ]
+        },
+        {
+          "name": "GetTileIndex",
+          "returns": "Tile2iIndex",
+          "params": [
+            "Tile2iSlim tile"
+          ]
+        },
+        {
+          "name": "ExtendTileIndex",
+          "returns": "Tile2iAndIndex",
+          "params": [
+            "int x",
+            "int y"
+          ]
+        },
+        {
+          "name": "ExtendTileIndex",
+          "returns": "Tile2iAndIndex",
+          "params": [
+            "Tile2iSlim tile"
+          ]
+        },
+        {
+          "name": "ExtendTileIndex",
+          "returns": "Tile2iAndIndex",
+          "params": [
+            "Tile2i tile"
+          ]
+        },
+        {
+          "name": "GetChunk8Coord",
+          "returns": "Chunk8",
+          "params": [
+            "Tile2i tile"
+          ]
+        },
+        {
+          "name": "GetChunk8Index",
+          "returns": "Chunk8Index",
+          "params": [
+            "Tile2i tile"
+          ]
+        },
+        {
+          "name": "GetChunk8Index",
+          "returns": "Chunk8Index",
+          "params": [
+            "Tile2iSlim tile"
+          ]
+        },
+        {
+          "name": "GetChunk8Index",
+          "returns": "Chunk8Index",
+          "params": [
+            "Chunk8 chunk"
+          ]
+        },
+        {
+          "name": "GetChunk8Origin",
+          "returns": "Tile2i",
+          "params": [
+            "Chunk8Index i"
+          ]
+        },
+        {
+          "name": "GetChunk64Index",
+          "returns": "Chunk64Index",
+          "params": [
+            "Tile2i tile"
+          ]
+        },
+        {
+          "name": "GetChunk64Index",
+          "returns": "Chunk64Index",
+          "params": [
+            "Tile2iSlim tile"
+          ]
+        },
+        {
+          "name": "GetChunk64Index",
+          "returns": "Chunk64Index",
+          "params": [
+            "Chunk2i chunk"
+          ]
+        },
+        {
+          "_note": "... and 119 more methods (see full reference)"
+        }
+      ],
+      "properties": [
+        {
+          "name": "TerrainWidth",
+          "type": "int",
+          "access": "get/set"
+        },
+        {
+          "name": "TerrainHeight",
+          "type": "int",
+          "access": "get/set"
+        },
+        {
+          "name": "TerrainTilesCount",
+          "type": "int",
+          "access": "get/set"
+        },
+        {
+          "name": "MaxTileCoord",
+          "type": "Tile2i",
+          "access": "get/set"
+        },
+        {
+          "name": "TerrainArea",
+          "type": "RectangleTerrainArea2i",
+          "access": "get/set"
+        },
+        {
+          "name": "TerrainAreaInLimits",
+          "type": "RectangleTerrainArea2i",
+          "access": "get/set"
+        },
+        {
+          "name": "TerrainAreaChunks",
+          "type": "Chunk64Area",
+          "access": "get/set"
+        },
+        {
+          "name": "MinOnLimits",
+          "type": "Tile2i",
+          "access": "get/set"
+        },
+        {
+          "name": "MaxOnLimitsExcl",
+          "type": "Tile2i",
+          "access": "get/set"
+        },
+        {
+          "name": "MaxOnLimitsIncl",
+          "type": "Tile2i",
+          "access": "get/set"
+        },
+        {
+          "name": "TerrainSize",
+          "type": "RelTile2i",
+          "access": "get"
+        },
+        {
+          "name": "Bedrock",
+          "type": "TerrainMaterialProto",
+          "access": "get"
+        },
+        {
+          "name": "TerrainDataGenerated",
+          "type": "IEvent<GeneratedTerrainData, bool>",
+          "access": "get"
+        },
+        {
+          "name": "TerrainGeneratedButNotLoaded",
+          "type": "IEvent",
+          "access": "get"
+        },
+        {
+          "name": "TerrainGenerated",
+          "type": "IEvent",
+          "access": "get"
+        },
+        {
+          "name": "HeightChanged",
+          "type": "IEvent<Tile2iAndIndex>",
+          "access": "get"
+        },
+        {
+          "name": "TileMaterialsOnlyChanged",
+          "type": "IEvent<Tile2iAndIndex>",
+          "access": "get"
+        },
+        {
+          "name": "TileFlagsChanged",
+          "type": "IEvent<Tile2iAndIndex, uint>",
+          "access": "get"
+        },
+        {
+          "name": "OceanFlagChanged",
+          "type": "IEvent<Tile2iAndIndex>",
+          "access": "get"
+        },
+        {
+          "name": "TileCustomSurfaceChanged",
+          "type": "IEvent<Tile2iAndIndex>",
+          "access": "get"
+        },
+        {
+          "name": "TerrainMaterials",
+          "type": "ImmutableArray<TerrainMaterialProto>",
+          "access": "get/set"
+        },
+        {
+          "name": "MinedProducts",
+          "type": "ImmutableArray<LooseProductProto>",
+          "access": "get/set"
+        },
+        {
+          "name": "TerrainSurfaces",
+          "type": "ImmutableArray<TerrainTileSurfaceProto>",
+          "access": "get/set"
+        },
+        {
+          "name": "IsInitialized",
+          "type": "bool",
+          "access": "get"
+        }
+      ]
+    }
+  },
+  "value_types": {
+    "_about": "Core value types used throughout the API. The game uses fixed-point arithmetic (Fix32) instead of floats for deterministic simulation. Tile2i/Tile3i are integer tile coordinates. Note: Fix32, Percent, ColorRgba are in the base Mafi.dll (not fully decompiled) but are importable and usable.",
+    "Mafi.Quantity": {
+      "kind": "struct",
+      "bases": [
+        "IEquatable<Quantity>",
+        "IComparable<Quantity>"
+      ],
+      "readonly": true,
+      "methods": [
+        {
+          "name": "Min",
+          "returns": "Quantity",
+          "params": [
+            "Quantity rhs"
+          ]
+        },
+        {
+          "name": "Max",
+          "returns": "Quantity",
+          "params": [
+            "Quantity rhs"
+          ]
+        },
+        {
+          "name": "Clamp",
+          "returns": "Quantity",
+          "params": [
+            "Quantity min",
+            "Quantity max"
+          ]
+        },
+        {
+          "name": "Lerp",
+          "returns": "Quantity",
+          "params": [
+            "Quantity other",
+            "int t",
+            "int scale"
+          ]
+        },
+        {
+          "name": "Lerp",
+          "returns": "Quantity",
+          "params": [
+            "Quantity other",
+            "Percent t"
+          ]
+        },
+        {
+          "name": "Average",
+          "returns": "Quantity",
+          "params": [
+            "Quantity other"
+          ]
+        },
+        {
+          "name": "InverslyScaledBy",
+          "returns": "Quantity",
+          "params": [
+            "Percent percent"
+          ]
+        },
+        {
+          "name": "CeilDiv",
+          "returns": "Quantity",
+          "params": [
+            "int divider"
+          ]
+        },
+        {
+          "_note": "... and 3 more methods (see full reference)"
+        }
+      ],
+      "properties": [
+        {
+          "name": "Abs",
+          "type": "Quantity",
+          "access": "get"
+        },
+        {
+          "name": "Sign",
+          "type": "int",
+          "access": "get"
+        },
+        {
+          "name": "IsZero",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsNotZero",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsPositive",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsNotPositive",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsNegative",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsNotNegative",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "Squared",
+          "type": "long",
+          "access": "get"
+        },
+        {
+          "name": "AsLarge",
+          "type": "QuantityLarge",
+          "access": "get"
+        },
+        {
+          "name": "AsPartial",
+          "type": "PartialQuantity",
+          "access": "get"
+        }
+      ],
+      "fields": [
+        {
+          "name": "Zero",
+          "type": "Quantity"
+        },
+        {
+          "name": "MinValue",
+          "type": "Quantity"
+        },
+        {
+          "name": "MaxValue",
+          "type": "Quantity"
+        },
+        {
+          "name": "Value",
+          "type": "int"
+        },
+        {
+          "name": "One",
+          "type": "Quantity"
+        }
+      ]
+    },
+    "Mafi.Duration": {
+      "kind": "struct",
+      "bases": [
+        "IEquatable<Duration>",
+        "IComparable<Duration>"
+      ],
+      "readonly": true,
+      "methods": [
+        {
+          "name": "FromTicks",
+          "returns": "Duration",
+          "params": [
+            "int ticks"
+          ],
+          "static": true
+        },
+        {
+          "name": "FromDays",
+          "returns": "Duration",
+          "params": [
+            "int days"
+          ],
+          "static": true
+        },
+        {
+          "name": "FromMonths",
+          "returns": "Duration",
+          "params": [
+            "int months"
+          ],
+          "static": true
+        },
+        {
+          "name": "FromYears",
+          "returns": "Duration",
+          "params": [
+            "int years"
+          ],
+          "static": true
+        },
+        {
+          "name": "FromYears",
+          "returns": "Duration",
+          "params": [
+            "double years"
+          ],
+          "static": true
+        },
+        {
+          "name": "FromMin",
+          "returns": "Duration",
+          "params": [
+            "double minutes"
+          ],
+          "static": true
+        },
+        {
+          "name": "FromSec",
+          "returns": "Duration",
+          "params": [
+            "int seconds"
+          ],
+          "static": true
+        },
+        {
+          "name": "FromSec",
+          "returns": "Duration",
+          "params": [
+            "double seconds"
+          ],
+          "static": true
+        },
+        {
+          "_note": "... and 13 more methods (see full reference)"
+        }
+      ],
+      "properties": [
+        {
+          "name": "Millis",
+          "type": "Fix64",
+          "access": "get"
+        },
+        {
+          "name": "Seconds",
+          "type": "Fix32",
+          "access": "get"
+        },
+        {
+          "name": "SecondsFloored",
+          "type": "int",
+          "access": "get"
+        },
+        {
+          "name": "Minutes",
+          "type": "Fix64",
+          "access": "get"
+        },
+        {
+          "name": "MinutesAsFix32",
+          "type": "Fix32",
+          "access": "get"
+        },
+        {
+          "name": "Days",
+          "type": "Fix32",
+          "access": "get"
+        },
+        {
+          "name": "Months",
+          "type": "Fix32",
+          "access": "get"
+        },
+        {
+          "name": "Years",
+          "type": "Fix32",
+          "access": "get"
+        },
+        {
+          "name": "Abs",
+          "type": "Duration",
+          "access": "get"
+        },
+        {
+          "name": "Sign",
+          "type": "int",
+          "access": "get"
+        },
+        {
+          "name": "IsZero",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsNotZero",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsPositive",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsNotPositive",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsNegative",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsNotNegative",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "Squared",
+          "type": "long",
+          "access": "get"
+        }
+      ],
+      "fields": [
+        {
+          "name": "TICKS_PER_YEAR",
+          "type": "int"
+        },
+        {
+          "name": "OneTick",
+          "type": "Duration"
+        },
+        {
+          "name": "OneSecond",
+          "type": "Duration"
+        },
+        {
+          "name": "OneMinute",
+          "type": "Duration"
+        },
+        {
+          "name": "OneDay",
+          "type": "Duration"
+        },
+        {
+          "name": "OneMonth",
+          "type": "Duration"
+        },
+        {
+          "name": "OneYear",
+          "type": "Duration"
+        },
+        {
+          "name": "Zero",
+          "type": "Duration"
+        },
+        {
+          "name": "MinValue",
+          "type": "Duration"
+        },
+        {
+          "name": "MaxValue",
+          "type": "Duration"
+        },
+        {
+          "name": "Ticks",
+          "type": "int"
+        }
+      ]
+    },
+    "Mafi.Upoints": {
+      "kind": "struct",
+      "bases": [
+        "IEquatable<Upoints>",
+        "IComparable<Upoints>"
+      ],
+      "readonly": true,
+      "methods": [
+        {
+          "name": "FromFraction",
+          "returns": "Upoints",
+          "params": [
+            "long numerator",
+            "long denominator"
+          ],
+          "static": true
+        },
+        {
+          "name": "Min",
+          "returns": "Upoints",
+          "params": [
+            "Upoints rhs"
+          ]
+        },
+        {
+          "name": "Max",
+          "returns": "Upoints",
+          "params": [
+            "Upoints rhs"
+          ]
+        },
+        {
+          "name": "Clamp",
+          "returns": "Upoints",
+          "params": [
+            "Upoints min",
+            "Upoints max"
+          ]
+        },
+        {
+          "name": "Lerp",
+          "returns": "Upoints",
+          "params": [
+            "Upoints other",
+            "Percent t"
+          ]
+        },
+        {
+          "name": "Lerp",
+          "returns": "Upoints",
+          "params": [
+            "Upoints other",
+            "Fix32 t"
+          ]
+        },
+        {
+          "name": "Lerp",
+          "returns": "Upoints",
+          "params": [
+            "Upoints other",
+            "Fix32 t",
+            "Fix32 scale"
+          ]
+        },
+        {
+          "name": "SmoothStep",
+          "returns": "Upoints",
+          "params": [
+            "Upoints other",
+            "Fix32 t"
+          ]
+        },
+        {
+          "_note": "... and 10 more methods (see full reference)"
+        }
+      ],
+      "properties": [
+        {
+          "name": "Abs",
+          "type": "Upoints",
+          "access": "get"
+        },
+        {
+          "name": "Sign",
+          "type": "int",
+          "access": "get"
+        },
+        {
+          "name": "IsZero",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsNotZero",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsPositive",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsNotPositive",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsNegative",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsNotNegative",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "Squared",
+          "type": "Fix64",
+          "access": "get"
+        }
+      ],
+      "fields": [
+        {
+          "name": "Zero",
+          "type": "Upoints"
+        },
+        {
+          "name": "MinValue",
+          "type": "Upoints"
+        },
+        {
+          "name": "MaxValue",
+          "type": "Upoints"
+        },
+        {
+          "name": "Epsilon",
+          "type": "Upoints"
+        },
+        {
+          "name": "Value",
+          "type": "Fix32"
+        },
+        {
+          "name": "One",
+          "type": "Upoints"
+        }
+      ]
+    },
+    "Mafi.Electricity": {
+      "kind": "struct",
+      "bases": [
+        "IEquatable<Electricity>",
+        "IComparable<Electricity>"
+      ],
+      "readonly": true,
+      "methods": [
+        {
+          "name": "FromKw",
+          "returns": "Electricity",
+          "params": [
+            "int kw"
+          ],
+          "static": true
+        },
+        {
+          "name": "FromMw",
+          "returns": "Electricity",
+          "params": [
+            "int mw"
+          ],
+          "static": true
+        },
+        {
+          "name": "FromMw",
+          "returns": "Electricity",
+          "params": [
+            "float mw"
+          ],
+          "static": true
+        },
+        {
+          "name": "FromQuantity",
+          "returns": "Electricity",
+          "params": [
+            "Quantity quantity"
+          ],
+          "static": true
+        },
+        {
+          "name": "FromQuantity",
+          "returns": "Electricity",
+          "params": [
+            "int quantity"
+          ],
+          "static": true
+        },
+        {
+          "name": "Format",
+          "returns": "LocStrFormatted"
+        },
+        {
+          "name": "FormatNoUnits",
+          "returns": "LocStrFormatted"
+        },
+        {
+          "name": "Min",
+          "returns": "Electricity",
+          "params": [
+            "Electricity rhs"
+          ]
+        },
+        {
+          "_note": "... and 5 more methods (see full reference)"
+        }
+      ],
+      "properties": [
+        {
+          "name": "OneKw",
+          "type": "Electricity",
+          "access": "get",
+          "static": true
+        },
+        {
+          "name": "Quantity",
+          "type": "Quantity",
+          "access": "get"
+        },
+        {
+          "name": "Abs",
+          "type": "Electricity",
+          "access": "get"
+        },
+        {
+          "name": "Sign",
+          "type": "int",
+          "access": "get"
+        },
+        {
+          "name": "IsZero",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsNotZero",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsPositive",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsNotPositive",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsNegative",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsNotNegative",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "Squared",
+          "type": "long",
+          "access": "get"
+        }
+      ],
+      "fields": [
+        {
+          "name": "Zero",
+          "type": "Electricity"
+        },
+        {
+          "name": "MinValue",
+          "type": "Electricity"
+        },
+        {
+          "name": "MaxValue",
+          "type": "Electricity"
+        },
+        {
+          "name": "Value",
+          "type": "int"
+        }
+      ]
+    },
+    "Mafi.Computing": {
+      "kind": "struct",
+      "bases": [
+        "IEquatable<Computing>",
+        "IComparable<Computing>"
+      ],
+      "readonly": true,
+      "methods": [
+        {
+          "name": "FromTFlops",
+          "returns": "Computing",
+          "params": [
+            "int tflops"
+          ],
+          "static": true
+        },
+        {
+          "name": "FromQuantity",
+          "returns": "Computing",
+          "params": [
+            "Quantity quantity"
+          ],
+          "static": true
+        },
+        {
+          "name": "Format",
+          "returns": "LocStrFormatted"
+        },
+        {
+          "name": "FormatShort",
+          "returns": "LocStrFormatted"
+        },
+        {
+          "name": "FormatNoUnits",
+          "returns": "LocStrFormatted"
+        },
+        {
+          "name": "Min",
+          "returns": "Computing",
+          "params": [
+            "Computing rhs"
+          ]
+        },
+        {
+          "name": "Max",
+          "returns": "Computing",
+          "params": [
+            "Computing rhs"
+          ]
+        },
+        {
+          "name": "Clamp",
+          "returns": "Computing",
+          "params": [
+            "Computing min",
+            "Computing max"
+          ]
+        },
+        {
+          "_note": "... and 3 more methods (see full reference)"
+        }
+      ],
+      "properties": [
+        {
+          "name": "Quantity",
+          "type": "Quantity",
+          "access": "get"
+        },
+        {
+          "name": "Abs",
+          "type": "Computing",
+          "access": "get"
+        },
+        {
+          "name": "Sign",
+          "type": "int",
+          "access": "get"
+        },
+        {
+          "name": "IsZero",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsNotZero",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsPositive",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsNotPositive",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsNegative",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsNotNegative",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "Squared",
+          "type": "long",
+          "access": "get"
+        }
+      ],
+      "fields": [
+        {
+          "name": "Zero",
+          "type": "Computing"
+        },
+        {
+          "name": "MinValue",
+          "type": "Computing"
+        },
+        {
+          "name": "MaxValue",
+          "type": "Computing"
+        },
+        {
+          "name": "Value",
+          "type": "int"
+        }
+      ]
+    },
+    "Mafi.MechPower": {
+      "kind": "struct",
+      "bases": [
+        "IEquatable<MechPower>",
+        "IComparable<MechPower>"
+      ],
+      "readonly": true,
+      "methods": [
+        {
+          "name": "Min",
+          "returns": "MechPower",
+          "params": [
+            "MechPower rhs"
+          ]
+        },
+        {
+          "name": "Max",
+          "returns": "MechPower",
+          "params": [
+            "MechPower rhs"
+          ]
+        },
+        {
+          "name": "Clamp",
+          "returns": "MechPower",
+          "params": [
+            "MechPower min",
+            "MechPower max"
+          ]
+        },
+        {
+          "name": "Lerp",
+          "returns": "MechPower",
+          "params": [
+            "MechPower other",
+            "int t",
+            "int scale"
+          ]
+        },
+        {
+          "name": "Lerp",
+          "returns": "MechPower",
+          "params": [
+            "MechPower other",
+            "Percent t"
+          ]
+        },
+        {
+          "name": "Average",
+          "returns": "MechPower",
+          "params": [
+            "MechPower other"
+          ]
+        },
+        {
+          "name": "FromKw",
+          "returns": "MechPower",
+          "params": [
+            "int kw"
+          ],
+          "static": true
+        },
+        {
+          "name": "FromMw",
+          "returns": "MechPower",
+          "params": [
+            "int mw"
+          ],
+          "static": true
+        },
+        {
+          "_note": "... and 2 more methods (see full reference)"
+        }
+      ],
+      "properties": [
+        {
+          "name": "Abs",
+          "type": "MechPower",
+          "access": "get"
+        },
+        {
+          "name": "Sign",
+          "type": "int",
+          "access": "get"
+        },
+        {
+          "name": "IsZero",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsNotZero",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsPositive",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsNotPositive",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsNegative",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsNotNegative",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "Squared",
+          "type": "long",
+          "access": "get"
+        },
+        {
+          "name": "OneKw",
+          "type": "MechPower",
+          "access": "get",
+          "static": true
+        },
+        {
+          "name": "Quantity",
+          "type": "Quantity",
+          "access": "get"
+        },
+        {
+          "name": "ToMwSeconds",
+          "type": "Fix32",
+          "access": "get"
+        }
+      ],
+      "fields": [
+        {
+          "name": "Zero",
+          "type": "MechPower"
+        },
+        {
+          "name": "MinValue",
+          "type": "MechPower"
+        },
+        {
+          "name": "MaxValue",
+          "type": "MechPower"
+        },
+        {
+          "name": "Value",
+          "type": "int"
+        }
+      ]
+    },
+    "Mafi.Tile2i": {
+      "kind": "struct",
+      "bases": [
+        "IEquatable<Tile2i>",
+        "IComparable<Tile2i>"
+      ],
+      "readonly": true,
+      "methods": [
+        {
+          "name": "SetX",
+          "returns": "Tile2i",
+          "params": [
+            "int newX"
+          ]
+        },
+        {
+          "name": "SetY",
+          "returns": "Tile2i",
+          "params": [
+            "int newY"
+          ]
+        },
+        {
+          "name": "ExtendZ",
+          "returns": "Tile3i",
+          "params": [
+            "int z"
+          ]
+        },
+        {
+          "name": "AddX",
+          "returns": "Tile2i",
+          "params": [
+            "int addedX"
+          ]
+        },
+        {
+          "name": "AddY",
+          "returns": "Tile2i",
+          "params": [
+            "int addedY"
+          ]
+        },
+        {
+          "name": "AddXy",
+          "returns": "Tile2i",
+          "params": [
+            "int addedValue"
+          ]
+        },
+        {
+          "name": "MultiplyX",
+          "returns": "Tile2i",
+          "params": [
+            "int multX"
+          ]
+        },
+        {
+          "name": "MultiplyY",
+          "returns": "Tile2i",
+          "params": [
+            "int multY"
+          ]
+        },
+        {
+          "name": "MulDiv",
+          "returns": "Tile2i",
+          "params": [
+            "long mul",
+            "long div"
+          ]
+        },
+        {
+          "name": "OfLength",
+          "returns": "Tile2i",
+          "params": [
+            "int desiredLength"
+          ]
+        },
+        {
+          "_note": "... and 31 more methods (see full reference)"
+        }
+      ],
+      "properties": [
+        {
+          "name": "Sum",
+          "type": "int",
+          "access": "get"
+        },
+        {
+          "name": "Product",
+          "type": "long",
+          "access": "get"
+        },
+        {
+          "name": "Length",
+          "type": "Fix32",
+          "access": "get"
+        },
+        {
+          "name": "LengthInt",
+          "type": "int",
+          "access": "get"
+        },
+        {
+          "name": "IsZero",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsNotZero",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "Angle",
+          "type": "AngleDegrees1f",
+          "access": "get"
+        },
+        {
+          "name": "RelTile2i",
+          "type": "RelTile2i",
+          "access": "get"
+        },
+        {
+          "name": "ChunkCoord2i",
+          "type": "Chunk2i",
+          "access": "get"
+        },
+        {
+          "name": "ChunkCoord256",
+          "type": "Chunk256",
+          "access": "get"
+        },
+        {
+          "name": "TileInChunkCoord",
+          "type": "TileInChunk2i",
+          "access": "get"
+        },
+        {
+          "name": "CornerTile2f",
+          "type": "Tile2f",
+          "access": "get"
+        },
+        {
+          "name": "CenterTile2f",
+          "type": "Tile2f",
+          "access": "get"
+        }
+      ],
+      "fields": [
+        {
+          "name": "Zero",
+          "type": "Tile2i"
+        },
+        {
+          "name": "One",
+          "type": "Tile2i"
+        },
+        {
+          "name": "UnitX",
+          "type": "Tile2i"
+        },
+        {
+          "name": "UnitY",
+          "type": "Tile2i"
+        },
+        {
+          "name": "MinValue",
+          "type": "Tile2i"
+        },
+        {
+          "name": "MaxValue",
+          "type": "Tile2i"
+        },
+        {
+          "name": "X",
+          "type": "int"
+        },
+        {
+          "name": "Y",
+          "type": "int"
+        },
+        {
+          "name": "XyPacked",
+          "type": "ulong"
+        }
+      ]
+    },
+    "Mafi.Tile3i": {
+      "kind": "struct",
+      "bases": [
+        "IEquatable<Tile3i>",
+        "IComparable<Tile3i>"
+      ],
+      "readonly": true,
+      "methods": [
+        {
+          "name": "SetX",
+          "returns": "Tile3i",
+          "params": [
+            "int newX"
+          ]
+        },
+        {
+          "name": "SetY",
+          "returns": "Tile3i",
+          "params": [
+            "int newY"
+          ]
+        },
+        {
+          "name": "SetZ",
+          "returns": "Tile3i",
+          "params": [
+            "int newZ"
+          ]
+        },
+        {
+          "name": "SetXy",
+          "returns": "Tile3i",
+          "params": [
+            "int newX",
+            "int newY"
+          ]
+        },
+        {
+          "name": "SetXy",
+          "returns": "Tile3i",
+          "params": [
+            "Tile2i newXy"
+          ]
+        },
+        {
+          "name": "SetXyz",
+          "returns": "Tile3i",
+          "params": [
+            "int newX",
+            "int newY",
+            "int newZ"
+          ]
+        },
+        {
+          "name": "AddX",
+          "returns": "Tile3i",
+          "params": [
+            "int addedX"
+          ]
+        },
+        {
+          "name": "AddY",
+          "returns": "Tile3i",
+          "params": [
+            "int addedY"
+          ]
+        },
+        {
+          "name": "AddZ",
+          "returns": "Tile3i",
+          "params": [
+            "int addedZ"
+          ]
+        },
+        {
+          "name": "AddXyz",
+          "returns": "Tile3i",
+          "params": [
+            "int addedValue"
+          ]
+        },
+        {
+          "_note": "... and 35 more methods (see full reference)"
+        }
+      ],
+      "properties": [
+        {
+          "name": "Xy",
+          "type": "Tile2i",
+          "access": "get"
+        },
+        {
+          "name": "Vector3i",
+          "type": "Vector3i",
+          "access": "get"
+        },
+        {
+          "name": "Sum",
+          "type": "int",
+          "access": "get"
+        },
+        {
+          "name": "Length",
+          "type": "Fix32",
+          "access": "get"
+        },
+        {
+          "name": "LengthInt",
+          "type": "int",
+          "access": "get"
+        },
+        {
+          "name": "Angle",
+          "type": "AngleDegrees1f",
+          "access": "get"
+        },
+        {
+          "name": "Height",
+          "type": "HeightTilesI",
+          "access": "get"
+        },
+        {
+          "name": "Tile2i",
+          "type": "Tile2i",
+          "access": "get"
+        },
+        {
+          "name": "ParentChunkCoord",
+          "type": "Chunk2i",
+          "access": "get"
+        },
+        {
+          "name": "Vector3f",
+          "type": "Vector3f",
+          "access": "get"
+        },
+        {
+          "name": "CornerTile3f",
+          "type": "Tile3f",
+          "access": "get"
+        },
+        {
+          "name": "CenterTile3f",
+          "type": "Tile3f",
+          "access": "get"
+        },
+        {
+          "name": "CenterXyFloorZTile3f",
+          "type": "Tile3f",
+          "access": "get"
+        },
+        {
+          "name": "TileInChunkCoord",
+          "type": "TileInChunk2i",
+          "access": "get"
+        }
+      ],
+      "fields": [
+        {
+          "name": "Zero",
+          "type": "Tile3i"
+        },
+        {
+          "name": "One",
+          "type": "Tile3i"
+        },
+        {
+          "name": "UnitX",
+          "type": "Tile3i"
+        },
+        {
+          "name": "UnitY",
+          "type": "Tile3i"
+        },
+        {
+          "name": "UnitZ",
+          "type": "Tile3i"
+        },
+        {
+          "name": "MinValue",
+          "type": "Tile3i"
+        },
+        {
+          "name": "MaxValue",
+          "type": "Tile3i"
+        },
+        {
+          "name": "X",
+          "type": "int"
+        },
+        {
+          "name": "Y",
+          "type": "int"
+        },
+        {
+          "name": "Z",
+          "type": "int"
+        }
+      ]
+    }
+  },
+  "enums": {
+    "_about": "Important enums for reading and interpreting game state.",
+    "Mafi.Core.Factory.Machines.Machine.State": {
+      "kind": "enum",
+      "values": [
+        {
+          "name": "None"
+        },
+        {
+          "name": "Broken"
+        },
+        {
+          "name": "Paused"
+        },
+        {
+          "name": "NotEnoughWorkers"
+        },
+        {
+          "name": "NotEnoughPower"
+        },
+        {
+          "name": "NotEnoughComputing"
+        },
+        {
+          "name": "NotEnoughInput"
+        },
+        {
+          "name": "InvalidPlacement"
+        },
+        {
+          "name": "OutputFull"
+        },
+        {
+          "name": "NoRecipes"
+        },
+        {
+          "name": "Working"
+        }
+      ]
+    },
+    "Mafi.Core.Entities.Static.ConstructionState": {
+      "kind": "enum",
+      "values": [
+        {
+          "name": "NotInitialized"
+        },
+        {
+          "name": "NotStarted"
+        },
+        {
+          "name": "InConstruction"
+        },
+        {
+          "name": "Constructed"
+        },
+        {
+          "name": "PreparingUpgrade"
+        },
+        {
+          "name": "BeingUpgraded"
+        },
+        {
+          "name": "PendingDeconstruction"
+        },
+        {
+          "name": "InDeconstruction"
+        },
+        {
+          "name": "Deconstructed"
+        },
+        {
+          "name": "Invalid"
+        }
+      ]
+    },
+    "Mafi.IoPortType": {
+      "kind": "enum",
+      "values": [
+        {
+          "name": "Any"
+        },
+        {
+          "name": "Input"
+        },
+        {
+          "name": "Output"
+        }
+      ]
+    },
+    "Mafi.Core.Factory.NuclearReactors.NuclearReactor.State": {
+      "kind": "enum",
+      "values": [
+        {
+          "name": "None"
+        },
+        {
+          "name": "Broken"
+        },
+        {
+          "name": "Paused"
+        },
+        {
+          "name": "Meltdown"
+        },
+        {
+          "name": "NotEnoughWorkers"
+        },
+        {
+          "name": "NotEnoughComputing"
+        },
+        {
+          "name": "NotEnoughMaintenance"
+        },
+        {
+          "name": "NotEnoughInput"
+        },
+        {
+          "name": "OutputFull"
+        },
+        {
+          "name": "NoRecipes"
+        },
+        {
+          "name": "Idle"
+        },
+        {
+          "name": "Working"
+        }
+      ]
+    },
+    "Mafi.Core.Buildings.ResearchLab.ResearchLab.State": {
+      "kind": "enum",
+      "values": [
+        {
+          "name": "Paused"
+        },
+        {
+          "name": "Broken"
+        },
+        {
+          "name": "Working"
+        },
+        {
+          "name": "Idle"
+        },
+        {
+          "name": "MissingInput"
+        },
+        {
+          "name": "MissingWorkers"
+        },
+        {
+          "name": "NotEnoughUpoints"
+        },
+        {
+          "name": "NotEnoughPower"
+        },
+        {
+          "name": "NotEnoughComputing"
+        },
+        {
+          "name": "ResearchTooDifficult"
+        },
+        {
+          "name": "NotEnoughSpacePoints"
+        }
+      ]
+    },
+    "Mafi.Core.Entities.Dynamic.DrivingState": {
+      "kind": "enum",
+      "values": [
+        {
+          "name": "Stopped"
+        },
+        {
+          "name": "Stopping"
+        },
+        {
+          "name": "StopAndContinueForwards"
+        },
+        {
+          "name": "DrivingForwards"
+        },
+        {
+          "name": "DrivingBackwards"
+        },
+        {
+          "name": "TurningInPlace"
+        },
+        {
+          "name": "Paused"
+        },
+        {
+          "name": "StopAndContinueBackwards"
+        },
+        {
+          "name": "DrivingForwardsOnRoad"
+        },
+        {
+          "name": "DrivingSideways"
+        },
+        {
+          "name": "StopAndContinueSideways"
+        }
+      ]
+    },
+    "Mafi.Core.Products.DestroyReason": {
+      "kind": "enum",
+      "values": [
+        {
+          "name": "Cleared"
+        },
+        {
+          "name": "DumpedOnTerrain"
+        },
+        {
+          "name": "General"
+        },
+        {
+          "name": "UsedAsFuel"
+        },
+        {
+          "name": "Wasted"
+        },
+        {
+          "name": "QuickTrade"
+        },
+        {
+          "name": "Export"
+        },
+        {
+          "name": "Construction"
+        },
+        {
+          "name": "Maintenance"
+        },
+        {
+          "name": "Settlement"
+        },
+        {
+          "name": "Research"
+        },
+        {
+          "name": "Farms"
+        },
+        {
+          "name": "Cheated"
+        },
+        {
+          "name": "LoanPayment"
+        }
+      ]
+    },
+    "Mafi.Core.Products.CreateReason": {
+      "kind": "enum",
+      "values": [
+        {
+          "name": "InitialResource"
+        },
+        {
+          "name": "Imported"
+        },
+        {
+          "name": "MinedFromTerrain"
+        },
+        {
+          "name": "Produced"
+        },
+        {
+          "name": "General"
+        },
+        {
+          "name": "Cheated"
+        },
+        {
+          "name": "QuickTrade"
+        },
+        {
+          "name": "Loot"
+        },
+        {
+          "name": "Deconstruction"
+        },
+        {
+          "name": "Settlement"
+        },
+        {
+          "name": "Recycled"
+        },
+        {
+          "name": "Research"
+        },
+        {
+          "name": "Loan"
+        }
+      ]
+    },
+    "Mafi.Core.GameLoop.GameLoopState": {
+      "kind": "enum",
+      "values": [
+        {
+          "name": "None"
+        },
+        {
+          "name": "NewGameCreated"
+        },
+        {
+          "name": "NewGameInitialized"
+        },
+        {
+          "name": "InitState"
+        },
+        {
+          "name": "RendererInitState"
+        },
+        {
+          "name": "SyncUpdateStart"
+        },
+        {
+          "name": "SyncUpdate"
+        },
+        {
+          "name": "InputUpdate"
+        },
+        {
+          "name": "InputUpdateEnd"
+        },
+        {
+          "name": "RenderUpdate"
+        },
+        {
+          "name": "RenderUpdateEnd"
+        },
+        {
+          "name": "Terminate"
+        },
+        {
+          "name": "SyncUpdateEnd"
+        },
+        {
+          "name": "RenderUpdateAfterSync"
+        }
+      ]
+    }
+  },
+  "command_system": {
+    "_about": "Game state changes go through InputCommand subclasses for undo/redo support. This is the official way to modify entity state in C# mods.",
+    "Mafi.Core.Input.InputCommand": {
+      "kind": "class",
+      "bases": [
+        "IInputCommand",
+        "IInputCommandFriend where TResult : struct"
+      ],
+      "abstract": true,
+      "generic_params": [
+        "TResult"
+      ],
+      "methods": [
+        {
+          "name": "SetResultSuccess",
+          "params": [
+            "TResult result"
+          ]
+        },
+        {
+          "name": "SetResultError",
+          "params": [
+            "TResult result",
+            "string errorMessage"
+          ]
+        },
+        {
+          "name": "GetResultObject",
+          "returns": "object"
+        },
+        {
+          "name": "EraseProcessedInfo"
+        },
+        {
+          "name": "InitializeAsProcessed",
+          "returns": "IInputCommand",
+          "params": [
+            "SimStep step",
+            "TResult result",
+            "string resultMessage"
+          ]
+        },
+        {
+          "name": "ResultEqualTo",
+          "returns": "bool",
+          "params": [
+            "TResult other"
+          ],
+          "virtual": true
+        },
+        {
+          "name": "ResultObjectEqualTo",
+          "returns": "bool",
+          "params": [
+            "object other"
+          ]
+        },
+        {
+          "name": "ResultEqualTo",
+          "returns": "bool",
+          "params": [
+            "IInputCommand other"
+          ]
+        },
+        {
+          "name": "ShallowCloneWithoutResult",
+          "returns": "IInputCommand"
+        },
+        {
+          "name": "SerializeData",
+          "params": [
+            "BlobWriter writer"
+          ],
+          "virtual": true
+        },
+        {
+          "name": "DeserializeData",
+          "params": [
+            "BlobReader reader"
+          ],
+          "virtual": true
+        }
+      ],
+      "properties": [
+        {
+          "name": "IsProcessed",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsProcessedAndSynced",
+          "type": "bool",
+          "access": "get/set"
+        },
+        {
+          "name": "ProcessedAtStep",
+          "type": "SimStep",
+          "access": "get/set"
+        },
+        {
+          "name": "ResultSet",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "AffectsSaveState",
+          "type": "bool",
+          "access": "get"
+        },
+        {
+          "name": "IsVerificationCmd",
+          "type": "bool",
+          "access": "get"
+        }
+      ]
+    }
+  }
+}
